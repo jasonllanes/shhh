@@ -1791,7 +1791,7 @@ export class Sim {
     let yaw = c.yaw, pitch = c.pitchT, dist = c.dist0 - this.zoom * 2.4, fov = 62 - this.zoom * 12 - this.dark * 15                // (ghost time: tunnel vision)
     const indoors = this.insideIdx >= 0 && !world.cfg.cam.noIndoor
     if (indoors) { pitch = Math.max(pitch, 1.0); dist = Math.min(dist, 8) }
-    let shoulder = 1.05
+    let shoulder = world.cfg.cam.shoulder ?? 0.5            // (the camera looks a little to the character's right, so the character sits just left of centre)
     let tx = h.x, tz = h.z, ty = 1.45 + (h.actor.ov.sit * -0.3)
     if (this.status === 'intro') {
       const k = Math.max(0, Math.min(1, this.introT / 3.6))
@@ -1799,7 +1799,7 @@ export class Sim {
       yaw += e * 2.2; pitch = pitch + e * 0.5; dist += e * 26; fov = 58
     } else if (this.status === 'ended') {
       const k = Math.min(1, this.endT / 2)
-      dist += k * 4; shoulder = 0.85 * (1 - k)
+      dist += k * 4; shoulder *= 1 - k
       if (this.camIdle <= 0) c.yaw += dt * 0.12                  // slow turn until you take over with right-drag
     }
     const fx = Math.sin(yaw), fz = Math.cos(yaw)
