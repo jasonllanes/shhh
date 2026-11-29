@@ -112,5 +112,89 @@
     "height": 0.982,
     "file": "trafficpolice.glb",
     "rig": "TrafficPoliceRig"
+  },
+  "med_king": {
+    "gender": "m",
+    "height": 1.051,
+    "file": "med_king.glb",
+    "rig": "MaleRig"
+  },
+  "med_queen": {
+    "gender": "f",
+    "height": 1.051,
+    "file": "med_queen.glb",
+    "rig": "MaleRig"
+  },
+  "med_peasant_1": {
+    "gender": "m",
+    "height": 1.051,
+    "file": "med_peasant_1.glb",
+    "rig": "MaleRig"
+  },
+  "med_peasant_2": {
+    "gender": "m",
+    "height": 1.051,
+    "file": "med_peasant_2.glb",
+    "rig": "MaleRig"
+  },
+  "med_peasant_3": {
+    "gender": "m",
+    "height": 1.051,
+    "file": "med_peasant_3.glb",
+    "rig": "MaleRig"
+  },
+  "med_peasant_4": {
+    "gender": "m",
+    "height": 1.051,
+    "file": "med_peasant_4.glb",
+    "rig": "MaleRig"
+  },
+  "med_peasant_5": {
+    "gender": "m",
+    "height": 1.051,
+    "file": "med_peasant_5.glb",
+    "rig": "MaleRig"
+  },
+  "med_peasant_6": {
+    "gender": "m",
+    "height": 1.051,
+    "file": "med_peasant_6.glb",
+    "rig": "MaleRig"
+  },
+  "med_city_dwellers_1": {
+    "gender": "m",
+    "height": 1.051,
+    "file": "med_city_dwellers_1.glb",
+    "rig": "MaleRig"
+  },
+  "med_city_dwellers_2": {
+    "gender": "m",
+    "height": 1.051,
+    "file": "med_city_dwellers_2.glb",
+    "rig": "MaleRig"
+  },
+  "med_rich_citizens_1": {
+    "gender": "m",
+    "height": 1.051,
+    "file": "med_rich_citizens_1.glb",
+    "rig": "MaleRig"
+  },
+  "med_rich_citizens_2": {
+    "gender": "m",
+    "height": 1.051,
+    "file": "med_rich_citizens_2.glb",
+    "rig": "MaleRig"
+  },
+  "med_rich_citizens_3": {
+    "gender": "m",
+    "height": 1.051,
+    "file": "med_rich_citizens_3.glb",
+    "rig": "MaleRig"
+  },
+  "med_rich_citizens_4": {
+    "gender": "m",
+    "height": 1.051,
+    "file": "med_rich_citizens_4.glb",
+    "rig": "MaleRig"
   }
 }

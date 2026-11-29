@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useStore } from '../game/store.js'
 import { useWorkshop, BUILTIN, mapCards } from '../game/workshop.js'
-import { VILLAGER_SLUGS, POLICE_SLUGS } from '../game/actors.js'
+import { VILLAGER_SLUGS, POLICE_SLUGS, MEDIEVAL_VILLAGERS, MEDIEVAL_POLICE, defaultCast } from '../game/actors.js'
 import { lib } from '../game/props.js'
 import { objectThumb, faceThumb } from '../game/thumbs.js'
 import { Btn, Icon, Ribbon, Round } from './kit.jsx'
@@ -12,7 +12,10 @@ const PACKS = {
   res: 'Resources (KayKit)', rest: 'Restaurant (KayKit)', rpg: 'RPG tools (KayKit)', off: 'Office set (VNB)',
 }
 const pretty = (s) => s.replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase())
-const ALL_CHARS = [...VILLAGER_SLUGS.map((s) => ({ slug: s, role: 'Villager / thief' })), ...POLICE_SLUGS.map((s) => ({ slug: s, role: 'Police' }))]
+const ALL_CHARS = [
+  ...VILLAGER_SLUGS.map((s) => ({ slug: s, role: 'Modern villager / thief' })), ...POLICE_SLUGS.map((s) => ({ slug: s, role: 'Modern police' })),
+  ...MEDIEVAL_VILLAGERS.map((s) => ({ slug: s, role: 'Medieval villager / thief' })), ...MEDIEVAL_POLICE.map((s) => ({ slug: s, role: 'Medieval police' })),
+]
 const stop = (e) => e.stopPropagation()
 
 // a picture that appears once its turn in the render queue comes
@@ -40,7 +43,7 @@ export function Workshop() {
               <h3 className="col-h"><Icon name="shop" /> Maps</h3>
               {cards.map((c) => {
                 const x = c.custom
-                const sum = x ? `${x.characters ? x.characters.length : ALL_CHARS.length} characters · ${x.hide.length} hidden · ${x.put.length} placed · ${x.del.length} removed` : 'Original'
+                const sum = x ? `${x.characters ? x.characters.length : 'default'} characters · ${x.hide.length} hidden · ${x.put.length} placed · ${x.del.length} removed` : 'Original'
                 return (
                   <div key={c.cid} className="ws-map">
                     <Icon name={c.icon} />
@@ -92,11 +95,12 @@ export function WorkshopEditor() {
   if (!entry) return null
   const builtin = BUILTIN.some((b) => b.id === entry.id)
   const chars = entry.characters
-  const has = (slug) => !chars || chars.includes(slug)
+  const dflt = (() => { const c = defaultCast(entry.base); return [...c.civ, ...c.pol] })()       // who lives on this map unless you choose otherwise
+  const has = (slug) => (chars || dflt).includes(slug)
   const toggleChar = (slug) => {
-    const cur = chars || ALL_CHARS.map((c) => c.slug)
+    const cur = chars || dflt
     const next = cur.includes(slug) ? cur.filter((x) => x !== slug) : [...cur, slug]
-    change((e) => ({ ...e, characters: next.length === ALL_CHARS.length ? null : next }), true)
+    change((e) => ({ ...e, characters: next }), true)
   }
   const sel = editing.sel
   const hidden = new Set(entry.hide)
@@ -121,9 +125,9 @@ export function WorkshopEditor() {
         </div>
         {tab === 'chars' ? (
           <>
-            <div className="ws-row"><span>{chars ? chars.length : ALL_CHARS.length} of {ALL_CHARS.length} appear on this map</span>
-              <Btn color="cream" size="small" onClick={() => change((e) => ({ ...e, characters: null }))}>All</Btn>
-              <Btn color="cream" size="small" onClick={() => change((e) => ({ ...e, characters: [] }))}>None</Btn></div>
+            <div className="ws-row"><span>{(chars || dflt).length} of {ALL_CHARS.length} appear on this map</span>
+              <Btn color="cream" size="small" onClick={() => change((e) => ({ ...e, characters: null }))}>Default</Btn>
+              <Btn color="cream" size="small" onClick={() => change((e) => ({ ...e, characters: ALL_CHARS.map((c) => c.slug) }))}>All</Btn></div>
             <div className="ws-faces big">
               {ALL_CHARS.map((c) => (
                 <button key={c.slug} className={`ws-face ${has(c.slug) ? 'on' : 'off'}`} onClick={() => { sfx.pop(); toggleChar(c.slug) }}>

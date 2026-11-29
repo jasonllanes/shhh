@@ -44,7 +44,7 @@ export function Title() {
           </div>
         </div>
       </div>
-      <div className="credits">Characters: “Vocations &amp; Uniforms” (CC BY-SA) · Motions: Human Basic Motions · Forest: Quaternius &amp; KayKit (CC0) · Dungeon &amp; Objects: KayKit (CC0) · Office: VNB Low Poly Office Set · Pistol: Flat Guns West · UI: Vector UI Pack by Duplo</div>
+      <div className="credits">Characters: “Vocations &amp; Uniforms” (CC BY-SA) · Medieval people: Free Medieval 3D People Low Poly Pack (CraftPix) · Bow &amp; arrow: Low Poly Weapon Pack by Kickin It Studios · Motions: Human Basic Motions · Forest: Quaternius &amp; KayKit (CC0) · Dungeon &amp; Objects: KayKit (CC0) · Office: VNB Low Poly Office Set · Pistol: Flat Guns West · UI: Vector UI Pack by Duplo</div>
     </>
   )
 }

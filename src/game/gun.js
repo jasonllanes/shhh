@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { assets } from './actors.js'
+import { weapon } from './weapon.js'
 
 // ---------------------------------------------------------------------------------------------
 // The police pistol is "Pistol_Full_West" from the Flat Guns West pack (real-world scale, ~20 cm).
@@ -43,6 +44,24 @@ function solveOrientation() {
   return { q, hold: hold.applyQuaternion(q), muzzle: muzzleP.applyQuaternion(q) }
 }
 
+// The king's bow (Low Poly Weapon Pack): already in the canonical frame (limbs up, shooting towards -Z, origin at the grip).
+export function makeBow() {
+  const inner = cloneSkinned(assets.bowScene)
+  inner.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true } })
+  const outer = new THREE.Group()
+  outer.add(inner)
+  outer.userData.muzzle = new THREE.Vector3(0, 0, -0.12)
+  return outer
+}
+export function makeArrow() {
+  const inner = cloneSkinned(assets.arrowScene)
+  inner.rotation.y = Math.PI                         // canonical -Z (the tip) -> +Z, so lookAt() points the tip at the target
+  inner.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = false } })
+  const outer = new THREE.Group()
+  outer.add(inner)
+  return outer
+}
+
 // Returns a fresh gun in the canonical frame (origin at the grip).
 export function makeGun() {
   if (!canon) canon = solveOrientation()
@@ -63,7 +82,8 @@ export class Viewmodel {
   constructor() {
     this.group = new THREE.Group()
     this.rig = new THREE.Group(); this.group.add(this.rig)
-    const gun = makeGun()
+    const bow = weapon.kind === 'bow'
+    const gun = bow ? makeBow() : makeGun()
     const hand = new THREE.Group()
     const skin = '#e0a878', sleeve = '#1c3260', cuff = '#e8e8f0'
     const m = (c) => new THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: 0.9 })
@@ -87,6 +107,7 @@ export class Viewmodel {
     this.flash.renderOrder = 1001; this.flash.visible = false
     this.rig.add(this.flash)
     this.flash.position.copy(this.muzzleLocal)
+    this.bow = bow
     this.kickT = 0; this.bobT = 0; this.ads = 0; this.flashT = 0
     this.group.visible = false
   }
@@ -99,7 +120,7 @@ export class Viewmodel {
     if (!visible) return
     this.kickT = Math.max(0, this.kickT - dt * 7)
     this.flashT = Math.max(0, this.flashT - dt)
-    this.flash.visible = this.flashT > 0
+    this.flash.visible = this.flashT > 0 && !this.bow
     this.bobT += dt * (3 + speed * 1.7)
     const k = speed > 0.3 ? Math.min(1, speed / 4) : 0
     const bobX = Math.sin(this.bobT) * 0.012 * (0.4 + k) * (1 - ads * 0.8)

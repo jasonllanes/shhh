@@ -4,6 +4,7 @@
 //    Tracks crossfade when the place changes, and each one fades back into itself before it ends, so it loops without a gap.
 //  · Gunshots, doors and anything whose file is missing fall back to small synthesized tones, so nothing is ever silent by accident.
 // Browsers only allow sound after the first click/key press, so everything is created lazily from unlockAudio().
+import { weapon } from './weapon.js'
 const BASE = import.meta.env.BASE_URL
 let ctx = null, master = null, musicBus = null, musicLP = null, darkOn = false
 export const audio = { muted: false }
@@ -91,7 +92,10 @@ export const sfx = {
   tick: () => { tone({ f: 1100, t: 0.04, type: 'square', v: 0.05 }) },
   steal: fx('synth_process_complete', { v: 0.5, jitter: 0 }, () => { [660, 880, 1175, 1568].forEach((f, i) => tone({ f, t: 0.18, type: 'triangle', v: 0.25, delay: i * 0.07 })) }),
   alert: fx('synth_warning', { v: 0.42, jitter: 0 }, () => { tone({ f: 520, t: 0.18, type: 'sawtooth', v: 0.14 }); tone({ f: 390, t: 0.28, type: 'sawtooth', v: 0.14, delay: 0.16 }) }),
-  shot: () => { noise({ t: 0.35, v: 0.8, lp: 2400 }); tone({ f: 160, f2: 40, t: 0.25, type: 'square', v: 0.35 }) },
+  shot: () => {
+    if (weapon.kind === 'bow') { noise({ t: 0.12, v: 0.22, lp: 6000 }); tone({ f: 620, f2: 140, t: 0.16, type: 'triangle', v: 0.3 }); tone({ f: 240, f2: 90, t: 0.1, type: 'sine', v: 0.25, delay: 0.02 }); return }       // a bowstring
+    noise({ t: 0.35, v: 0.8, lp: 2400 }); tone({ f: 160, f2: 40, t: 0.25, type: 'square', v: 0.35 })
+  },
   busted: fx('synth_shut_down', { v: 0.5, jitter: 0 }, () => { [523, 440, 349, 262].forEach((f, i) => tone({ f, t: 0.28, type: 'triangle', v: 0.3, delay: i * 0.14 })) }),
   win: fx('synth_confirmation', { v: 0.55, jitter: 0 }, () => { [523, 659, 784, 1047, 1319].forEach((f, i) => tone({ f, t: 0.35, type: 'triangle', v: 0.28, delay: i * 0.11 })) }),
   lose: fx('synth_error', { v: 0.5, jitter: 0 }, () => { [392, 349, 311, 233].forEach((f, i) => tone({ f, t: 0.45, type: 'sine', v: 0.3, delay: i * 0.2 })) }),

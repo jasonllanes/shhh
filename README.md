@@ -39,6 +39,8 @@ Both views capture the mouse (click the game once). Third person: mouse wheel zo
 
 ## Game modes
 
+* **Cast and weapons by map:** the **Office** keeps the modern characters and the police pistol; the **Whispering Forest** and the **Dungeon** use the medieval folk, with the **King** as the police carrying a **bow and arrow** (arrows fly to the target; first person shows the bow).
+
 * **Steal Mode** – thieves vs police (as described above).
 * **Serial Killer Mode** – no police; everybody is a villager-lookalike racing to steal *and* hunting each other. Shoot a rival to eliminate them; shoot a villager and you are slowed down for 5 s. First to steal enough, or the last one standing, wins.
 * **Sanity Mode** – the thieves are *ghosts* doing tasks (maths / sequence / ordering puzzles, press **E** at a task) instead of stealing; the police is a *citizen*. The citizen's sanity rises slowly and jumps when they shoot a villager; at 100 it is **ghost time** (20 s, ghosts glow) and the ghosts can kill the citizen. Citizen wins by catching the ghosts or surviving until time is up.
@@ -125,6 +127,8 @@ The `.blend` characters and `.fbx` motions are converted with Blender's Python m
 
 * Characters: *Vocations and Uniforms* — **CC BY-SA** (credit the original itch.io creator; derived GLBs in `public/models` are therefore also CC BY-SA).
 * Motions: *Human Basic Motions (free)*.
+* Medieval people (Forest and Dungeon; the king is the police): *Free Medieval 3D People Low Poly Pack* (CraftPix free licence, https://craftpix.net/file-licenses/), skinned onto the shared rig by `tools/build_medieval.py` so every animation works on them.
+* Bow and arrow (Forest and Dungeon police weapon; the Office keeps the pistol): *Low Poly Weapon Pack* by Kickin It Studios (no credit required, may not be re-sold as models), converted by `tools/build_weapons.py`.
 * Pistol: *Flat Guns West* (`Assets/Gun`) — check the pack's own licence before redistributing.
 * Forest: *KayKit Forest Nature Pack* and Quaternius *Ultimate Nature Pack* — **CC0**.
 * Treasure objects: KayKit *Resource Bits, RPG Tools Bits, Restaurant Bits, Furniture Bits* — **CC0**.

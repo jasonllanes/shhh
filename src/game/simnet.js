@@ -177,7 +177,7 @@ export const netMethods = {
     sfx.shot()
     const muzzle = new THREE.Vector3(p.x + Math.sin(p.yaw) * 0.8, groundHeight(p.x, p.z) + 1.3, p.z + Math.cos(p.yaw) * 0.8)
     this.fx.burst(muzzle.x, muzzle.y, muzzle.z, '#ffe9a0', 8, 2.2, 1.4)
-    this.fx.line(muzzle, new THREE.Vector3(m.x, m.y, m.z))
+    this.fx.shot(muzzle, new THREE.Vector3(m.x, m.y, m.z))
     this.shootNearby(p)
   },
 

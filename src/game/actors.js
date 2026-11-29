@@ -2,7 +2,8 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { mat, mesh } from './village.js'
-import { makeGun } from './gun.js'
+import { makeGun, makeBow } from './gun.js'
+import { weapon } from './weapon.js'
 
 // Everyone is scaled to the same height (hats and hair aside), kids included.
 export const TARGET_H = 1.78
@@ -10,9 +11,18 @@ export const TARGET_H = 1.78
 // Which characters can be villagers, and which wear the police uniform.
 export const VILLAGER_SLUGS = ['male_base', 'female_base', 'boy', 'businessman', 'businesswoman', 'doctor', 'nurse', 'engineer', 'student_f', 'fireman', 'garbageman', 'girl', 'student_m', 'mechanic', 'scientist', 'teacher']
 export const POLICE_SLUGS = ['police', 'trafficpolice']
-const ALL = [...VILLAGER_SLUGS, ...POLICE_SLUGS]
+// The Forest and the Dungeon use the Free Medieval People pack (skinned onto the same rig by tools/build_medieval.py); the king is the police.
+export const MEDIEVAL_VILLAGERS = ['med_queen', 'med_peasant_1', 'med_peasant_2', 'med_peasant_3', 'med_peasant_4', 'med_peasant_5', 'med_peasant_6', 'med_city_dwellers_1', 'med_city_dwellers_2', 'med_rich_citizens_1', 'med_rich_citizens_2', 'med_rich_citizens_3', 'med_rich_citizens_4']
+export const MEDIEVAL_POLICE = ['med_king']
+export const ALL_VILLAGERS = [...VILLAGER_SLUGS, ...MEDIEVAL_VILLAGERS]
+export const ALL_POLICE = [...POLICE_SLUGS, ...MEDIEVAL_POLICE]
+// who lives on a map by default (the Office keeps the modern characters)
+export const defaultCast = (mapId) => (mapId === 'office'
+  ? { civ: VILLAGER_SLUGS.filter((s) => s !== 'male_base' && s !== 'female_base'), pol: POLICE_SLUGS }
+  : { civ: MEDIEVAL_VILLAGERS, pol: MEDIEVAL_POLICE })
+const ALL = [...ALL_VILLAGERS, ...ALL_POLICE]
 
-export const assets = { chars: {}, anims: { m: [], f: [] }, restPelvis: {}, gunScene: null, ready: false }
+export const assets = { chars: {}, anims: { m: [], f: [] }, restPelvis: {}, gunScene: null, bowScene: null, arrowScene: null, ready: false }
 
 const BASE = import.meta.env.BASE_URL
 export async function loadAssets(onProgress) {
@@ -22,8 +32,8 @@ export async function loadAssets(onProgress) {
   const loader = new GLTFLoader(mgr)
   const load = (f) => loader.loadAsync(`${BASE}models/${f}`)
   const manifest = await (await fetch(`${BASE}models/characters.json`)).json()
-  const [am, af, gun, ...chars] = await Promise.all([load('anims_m.glb'), load('anims_f.glb'), load('guns/pistol.glb'), ...ALL.map((s) => load(manifest[s].file))])
-  assets.gunScene = gun.scene
+  const [am, af, gun, bow, arrow, ...chars] = await Promise.all([load('anims_m.glb'), load('anims_f.glb'), load('guns/pistol.glb'), load('guns/bow.glb'), load('guns/arrow.glb'), ...ALL.map((s) => load(manifest[s].file))])
+  assets.gunScene = gun.scene; assets.bowScene = bow.scene; assets.arrowScene = arrow.scene
   assets.anims.m = am.animations
   assets.anims.f = af.animations
   ALL.forEach((slug, i) => {
@@ -112,8 +122,8 @@ export function buildProp(kind, S = 1 / 1.7) {
       add(mesh(new THREE.CylinderGeometry(0.01, 0.014, 1.5, 5), '#7a5232', { y: -0.2, z: 0.3, rx: -1.0 }))
       add(mesh(new THREE.CylinderGeometry(0.002, 0.002, 0.9, 3), '#ffffff', { y: 0.2, z: 1.2, rx: 0 }))
       break
-    case 'gun': {   // the real pistol; in the hand frame +Y is the forearm direction and +Z is "up" when aiming
-      const gun = makeGun()
+    case 'gun': {   // the real pistol (or the bow, in the Forest and Dungeon); in the hand frame +Y is the forearm direction and +Z is "up" when aiming
+      const gun = weapon.kind === 'bow' ? makeBow() : makeGun()
       gun.rotation.x = Math.PI / 2
       gun.position.y = 0.05
       gun.scale.setScalar(1.15)

@@ -1,11 +1,12 @@
 import * as THREE from 'three'
 import { world, resolve, findPath, isFree, segmentBlocked, groundHeight, nearestFreePoint, mulberry32 } from './world.js'
-import { Actor, VILLAGER_SLUGS, POLICE_SLUGS } from './actors.js'
+import { Actor, VILLAGER_SLUGS, POLICE_SLUGS, ALL_VILLAGERS, ALL_POLICE, defaultCast, assets } from './actors.js'
+import { weapon } from './weapon.js'
 import { buildLootMesh, buildLootMarker, lootIcons } from './loot.js'
 import { mesh, mat } from './village.js'
 import { lib } from './props.js'
 import { input, consume, setViewMode, setCursor } from './input.js'
-import { Viewmodel, Hands } from './gun.js'
+import { Viewmodel, Hands, makeArrow } from './gun.js'
 import { sfx, setDark } from './sfx.js'
 import { netMethods } from './simnet.js'
 
@@ -50,6 +51,8 @@ class Fx {
       m.visible = false; this.group.add(m)
       this.parts.push({ m, life: 0, max: 1, v: new THREE.Vector3(), g: 8, s: 1 })
     }
+    this.arrows = []                                          // arrows in flight (the bow)
+    if (assets.arrowScene) for (let i = 0; i < 6; i++) { const m = makeArrow(); m.visible = false; this.group.add(m); this.arrows.push({ m, from: new THREE.Vector3(), to: new THREE.Vector3(), t: 0, dur: 1, life: 0 }) }
     this.rings = []
     const rg = new THREE.RingGeometry(0.85, 1, 28); rg.rotateX(-Math.PI / 2)
     for (let i = 0; i < 10; i++) {
@@ -77,6 +80,13 @@ class Fx {
     const q = this.rings.find((r2) => r2.life <= 0); if (!q) return
     q.life = q.max = life; q.r = r; q.m.position.set(x, y, z); q.m.material.color.set(color); q.m.visible = true
   }
+  // a shot's visible path: an arrow in flight (bow) or a quick tracer line (pistol)
+  shot(a, b) {
+    if (weapon.kind !== 'bow') return this.line(a, b)
+    const q = this.arrows.find((r) => r.life <= 0); if (!q) return this.line(a, b)
+    q.from.copy(a); q.to.copy(b); q.t = 0; q.dur = Math.max(0.06, a.distanceTo(b) / 55); q.life = q.dur + 0.25
+    q.m.visible = true; q.m.position.copy(a); q.m.lookAt(b)
+  }
   line(a, b, color = '#fff3b0') {
     const q = this.lines.find((l) => l.life <= 0); if (!q) return
     q.life = 0.09; q.m.visible = true; q.m.material.color.set(color)
@@ -100,6 +110,12 @@ class Fx {
       q.m.scale.setScalar(0.4 + k * q.r); q.m.material.opacity = 0.85 * (1 - k)
     }
     for (const l of this.lines) { if (l.life <= 0) continue; l.life -= dt; if (l.life <= 0) l.m.visible = false }
+    for (const q of this.arrows) {
+      if (q.life <= 0) continue
+      q.life -= dt; q.t += dt
+      q.m.position.lerpVectors(q.from, q.to, Math.min(1, q.t / q.dur))
+      if (q.life <= 0) q.m.visible = false
+    }
   }
 }
 
@@ -116,11 +132,12 @@ export class Sim {
   constructor({ settings, demo = false, cb = {}, match = null, net = null }) {
     this.settings = settings
     {                                                        // which character skins this map uses (Map Workshop)
-      const ch = settings.custom?.characters
-      this.civ = ch ? VILLAGER_SLUGS.filter((x) => ch.includes(x)) : []
-      this.pol = ch ? POLICE_SLUGS.filter((x) => ch.includes(x)) : []
-      if (!this.civ.length) this.civ = CIVILIANS
-      if (!this.pol.length) this.pol = POLICE_SLUGS
+      const ch = settings.custom?.characters, cast = defaultCast(world.id)       // the Office keeps the modern characters; the Forest and Dungeon have the medieval folk
+      this.civ = ch ? ALL_VILLAGERS.filter((x) => ch.includes(x)) : []
+      this.pol = ch ? ALL_POLICE.filter((x) => ch.includes(x)) : []
+      if (!this.civ.length) this.civ = cast.civ
+      if (!this.pol.length) this.pol = cast.pol
+      weapon.kind = world.id === 'office' ? 'gun' : 'bow'                         // pistol in the Office, the king's bow elsewhere
     }
     this.mode = settings.mode || 'steal'                      // 'steal' | 'killer' | 'sanity'
     this.sanity = 0; this.ghostT = 0                         // sanity mode: the citizen's sanity (0-100) and the seconds of ghost time left
@@ -617,7 +634,7 @@ export class Sim {
     this.shots++
     sfx.shot()
     this.muzzle(p)
-    this.fx.line(new THREE.Vector3(p.x, 1.3, p.z), new THREE.Vector3(victim.x, 1.1, victim.z))
+    this.fx.shot(new THREE.Vector3(p.x, 1.3, p.z), new THREE.Vector3(victim.x, 1.1, victim.z))
     this.netShotFx(p, victim.x, 1.1, victim.z)
     this.shootNearby(p)
     this.resolveShot(p, victim)
@@ -1243,7 +1260,7 @@ export class Sim {
     const muzzle = new THREE.Vector3(p.x + Math.sin(p.yaw) * 0.8, gy + 1.3, p.z + Math.cos(p.yaw) * 0.8)
     const end = this.camPos.clone().addScaledVector(this.viewDir, 45)
     this.fx.burst(muzzle.x, muzzle.y, muzzle.z, '#ffe9a0', 8, 2.2, 1.4)
-    this.fx.line(muzzle, end)
+    this.fx.shot(muzzle, end)
     this.netShotFx(p, end.x, end.y, end.z)
     this.shootNearby(p)
   }
@@ -1297,7 +1314,7 @@ export class Sim {
     const gy = groundHeight(p.x, p.z)
     const muzzle = new THREE.Vector3(p.x + Math.sin(p.yaw) * 0.8, gy + 1.3, p.z + Math.cos(p.yaw) * 0.8)
     this.fx.burst(muzzle.x, muzzle.y, muzzle.z, '#ffe9a0', 8, 2.2, 1.4)
-    this.fx.line(muzzle, new THREE.Vector3(t.x, groundHeight(t.x, t.z) + 1.0, t.z))
+    this.fx.shot(muzzle, new THREE.Vector3(t.x, groundHeight(t.x, t.z) + 1.0, t.z))
     this.netShotFx(p, t.x, groundHeight(t.x, t.z) + 1.0, t.z)
     this.shootNearby(p)
     this.resolveShot(p, t)                                       // ...and the shot always lands on who you picked
@@ -1327,7 +1344,7 @@ export class Sim {
       bt = t; best = x
     }
     const end = best ? new THREE.Vector3(o.x + d.x * bt, o.y + d.y * bt, o.z + d.z * bt) : o.clone().addScaledVector(d, 40)
-    this.fx.line(muzzle, end)
+    this.fx.shot(muzzle, end)
     this.netShotFx(p, end.x, end.y, end.z)
     this.shootNearby(p)
     if (best) this.resolveShot(p, best)
