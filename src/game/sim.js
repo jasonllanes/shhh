@@ -12,7 +12,7 @@ import { netMethods } from './simnet.js'
 // ------------------------------------------------------------ tuning -------
 const WALK = 1.9, RUN = 4.8
 const VIEW_RANGE = 26, SPOT_RANGE = 24
-const STEAL_TIME = 2.2, STEAL_REACH = 2.7
+const STEAL_TIME = 4.2, STEAL_REACH = 2.7
 const FIRE_COOLDOWN = 1.0
 const MAX_SHOT_RANGE = 48                     // click-to-shoot range in third person
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
@@ -117,6 +117,7 @@ export class Sim {
     this.settings = settings
     this.mode = settings.mode || 'steal'                      // 'steal' | 'killer' | 'sanity'
     this.sanity = 0; this.ghostT = 0                         // sanity mode: the citizen's sanity (0-100) and the seconds of ghost time left
+    this.taskCd = 0                                          // seconds before the next task / theft can be started
     this.puzzleOpen = false                                  // sanity mode: a task puzzle is on screen
     this.gm = 'free'; this.ghost = null                      // online ghost: view mode ('free' | 'police' | 'player') and the free camera's position
     this.chatTarget = null
@@ -140,7 +141,7 @@ export class Sim {
     this.alerts = []
     this.human = null
     this.status = demo ? 'demo' : 'intro'
-    this.introT = 3.6
+    this.introT = 6.6                                        // a few quiet seconds (nobody moves) before the 3-2-1
     this.time = 0
     this.paused = false
     this.timeLeft = (settings.minutes || 6) * 60
@@ -680,6 +681,7 @@ export class Sim {
   // Sanity Mode: the task puzzle on screen was solved (or closed)
   puzzleDone(lootId, ok) {
     this.puzzleOpen = false
+    this.taskCd = 2
     const l = this.loot[lootId], a = this.human
     if (ok && l && !l.taken && a?.human) this.completeSteal(a, l)
   }
@@ -788,6 +790,7 @@ export class Sim {
   applySteal(a, l, alert) {
     if (l.taken) return
     l.taken = true; l.group.visible = false; l.claimed = null
+    if (a.human) this.taskCd = 1.8
     this.stolen++; a.stolen++
     this.fx.burst(l.x, l.spot.y + 0.5, l.z, '#ffd23f', 20, 3.6, 1.2); this.fx.ring(l.x, l.z, '#ffe27a', 4, 0.9)
     sfx.steal()
@@ -982,10 +985,10 @@ export class Sim {
       if (near && dn && dn.dist < Math.min(nd - 0.2, 2.0) && !a.stealing) near = null            // standing at a door: E is for the door
       if (near && this.mode === 'sanity') {
         this.prompt = { text: `Press E to do the task: ${near.spot.name}`, key: 'E' }
-        if (ePress && !this.puzzleOpen) { this.puzzleOpen = true; this.cb.puzzle?.({ loot: near.id, name: near.spot.name }) }
+        if (ePress && !this.puzzleOpen && this.taskCd <= 0) { this.puzzleOpen = true; this.cb.puzzle?.({ loot: near.id, name: near.spot.name }) }
       } else if (near) {
         this.prompt = { text: `Hold E to steal the ${near.spot.name}`, key: 'E' }
-        if (held('KeyE')) {
+        if (held('KeyE') && this.taskCd <= 0) {
           a.stealing = true
           a.stealP += dt / STEAL_TIME
           a.yaw = turnToward(a.yaw, Math.atan2(near.x - a.x, near.z - a.z), 10 * dt)
@@ -1350,7 +1353,7 @@ export class Sim {
     this.updateDoors(dt)
 
     // ---- agents
-    const live = this.status === 'playing' || this.status === 'demo' || this.status === 'ended' || this.status === 'intro'
+    const live = this.status === 'playing' || this.status === 'demo' || this.status === 'ended'        // (villagers and bots stand still through the intro)
     if (this.net) this.netFrame(dt)
     for (const a of this.agents) {
       if (!a.alive || a.caught) { a.speed = 0; continue }
@@ -1388,6 +1391,7 @@ export class Sim {
       this.witnessT -= dt; if (this.witnessT <= 0) { this.witnessT = 0.12; this.witnessTick() }
       this.suspTickT -= dt; if (this.suspTickT <= 0) { this.suspTickT = 0.3; this.suspicionTick(0.3) }
     }
+    if (this.taskCd > 0) this.taskCd -= dt
     for (const t of this.agents) { if (t.spotted > 0) t.spotted -= dt; if (t.slowT > 0) t.slowT -= dt }
     if (this.mode === 'sanity' && !this.demo) { if (this.isAuth) { if (playing) this.sanityTick(dt) } else if (this.ghostT > 0) this.ghostT = Math.max(0, this.ghostT - dt) }
     for (let i = this.alerts.length - 1; i >= 0; i--) {
@@ -1516,13 +1520,13 @@ export class Sim {
       return
     }
 
-    let yaw = c.yaw, pitch = c.pitchT, dist = c.dist0 - this.zoom * 2.4, fov = 58 - this.zoom * 12
+    let yaw = c.yaw, pitch = c.pitchT, dist = c.dist0 - this.zoom * 2.4, fov = 62 - this.zoom * 12
     const indoors = this.insideIdx >= 0
     if (indoors) { pitch = Math.max(pitch, 1.0); dist = Math.min(dist, 8) }
-    let shoulder = 0.85
+    let shoulder = 1.05
     let tx = h.x, tz = h.z, ty = 1.45 + (h.actor.ov.sit * -0.3)
     if (this.status === 'intro') {
-      const k = Math.max(0, this.introT / 3.6)
+      const k = Math.max(0, Math.min(1, this.introT / 3.6))
       const e = k * k
       yaw += e * 2.2; pitch = pitch + e * 0.5; dist += e * 26; fov = 58
     } else if (this.status === 'ended') {

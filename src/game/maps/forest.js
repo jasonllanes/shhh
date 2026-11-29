@@ -381,7 +381,7 @@ export function buildForestMap({ world, circle, box, doorBox, post, seed }) {
     bounds: 54,
     navHalf: 56,
     center: { x: 0, z: 0 },
-    cam: { pitch: 0.38, dist: 6.6 },
+    cam: { pitch: 0.2, dist: 4.8, pitchRange: [-0.55, 1.15], distRange: [2.6, 10] },
     minLoot: 10,
     policeSpawn: (i, n) => { const a = (i / Math.max(1, n)) * TAU + rnd(); return { x: Math.sin(a) * 7, z: Math.cos(a) * 7 } },
     strollPoint: (r) => {

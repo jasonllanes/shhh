@@ -118,8 +118,12 @@ export function buildOfficeMap({ world, box, doorBox, post, seed }) {
     return put(key, room.x1 - off, t, -Math.PI / 2, base)
   }
   // small things on a surface: they snap to the real height of whatever they stand on
-  const item = (key, x, z, y, yaw = 0, o = {}) => put(key, x, z, yaw, { y: surfaceAt(x, z, y) ?? y, col: false, ...o })
-  const loot = (kind, x, z, zone, y) => lootSpots.push({ id: lootSpots.length, kind, name: LOOT_NAMES[kind], x, z, zone, y: surfaceAt(x, z, y) != null ? surfaceAt(x, z, y) + 0.02 : y, ped: false, ring: true })
+  const item = (key, x, z, y, yaw = 0, o = {}) => {
+    const sy = surfaceAt(x, z, y)
+    if (sy == null && y > 0.3) return { blocked: true }          // its table was skipped (a doorway lane): nothing floats in mid-air
+    return put(key, x, z, yaw, { y: sy ?? y, col: false, ...o })
+  }
+  const loot = (kind, x, z, zone, y) => lootSpots.push({ id: lootSpots.length, kind, name: LOOT_NAMES[kind], x, z, zone, y: surfaceAt(x, z, y) != null ? surfaceAt(x, z, y) + 0.02 : y > 0.3 ? 0.05 : y, ped: false, ring: true })
   const nextLoot = (theme) => lootPool[theme].shift()
 
   // --------------------------------------------------------------- floor ----
@@ -430,7 +434,7 @@ export function buildOfficeMap({ world, box, doorBox, post, seed }) {
     navHalf: 38,
     center: { x: 0, z: 0.2 },
     floorY: 0.05,
-    cam: { pitch: 0.85, dist: 7.5, pitchRange: [0.62, 1.25], distRange: [6, 13] },
+    cam: { pitch: 0.3, dist: 5.2, pitchRange: [-0.5, 1.2], distRange: [2.8, 11] },
     walkable,
     minLoot: 9,
     interiorLight: true,
