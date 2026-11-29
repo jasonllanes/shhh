@@ -657,3 +657,12 @@ body.touch .hud .prompt { bottom: 8em; }
   .lobby .inner { max-height: calc(99vh - 6.5em); }
   .help { max-height: 96vh; }
 }
+
+/* thief skills + the flashbang white-out */
+.skills { display: flex; flex-direction: column; gap: 0.25em; margin-top: 0.3em; }
+.skill { display: flex; align-items: center; gap: 0.4em; font-size: 0.8em; font-weight: 700; padding: 0.15em 0.6em; border-radius: 1em; background: rgba(255, 246, 224, 0.92); border: 0.12em solid var(--cocoa-2); color: var(--cocoa); width: fit-content; }
+.skill kbd { font: inherit; font-size: 0.85em; border: 0.1em solid var(--cocoa-2); border-radius: 0.4em; padding: 0 0.35em; background: #fff; }
+.skill b { color: var(--berry); }
+.skill.out { opacity: 0.45; }
+body.touch .skills { display: none; }
+.flashed { position: fixed; inset: 0; z-index: 20; pointer-events: none; background: #fff; transition: opacity 0.1s linear; }

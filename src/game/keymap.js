@@ -13,6 +13,8 @@ export const ACTIONS = [
   { id: 'talk', name: 'Talk to a villager (thieves)', def: 'KeyQ' },
   { id: 'fire', name: 'Shoot / stab (also left click)', def: 'KeyF' },
   { id: 'carry', name: 'Carry a basket / broom', def: 'KeyR' },
+  { id: 'flash', name: 'Flashbang (thieves)', def: 'KeyT' },
+  { id: 'swap', name: 'Switch look (thieves)', def: 'KeyX' },
   { id: 'view', name: 'First / third person', def: 'KeyV' },
   { id: 'up', name: 'Ghost & map editor: fly up', def: 'Space' },
   { id: 'ghost', name: 'Ghost: change view', def: 'KeyG' },

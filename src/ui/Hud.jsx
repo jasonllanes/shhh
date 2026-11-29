@@ -30,7 +30,7 @@ const guideRows = (thief, view, hud, aimMode) => {
     [`${k('forward')}${k('left')}${k('back')}${k('right')}`, 'Move'], [k('run'), 'Run'], ['Esc', 'Pause'], ['Alt', 'Free mouse'],
     ...(hud.mode === 'killer' ? [[`Click / ${k('fire')}`, 'Stab (get close)']] : hud.canKill ? [['R-click', aimMode === 'hold' ? 'Hold to aim' : 'Aim (tap)'], ['Click', 'Shoot']] : []),
     ...(hud.mode === 'sanity' ? [[thief ? `Hold ${k('use')}` : k('use'), thief ? 'Spoil a finished task' : 'Do a task']] : thief ? [[`Hold ${k('use')}`, 'Steal']] : []),
-    [k('use'), 'Open doors'], ...(thief ? [[k('talk'), 'Talk to a villager']] : []), [k('sit'), 'Sit down'], [k('carry'), 'Carry a basket / broom'],
+    [k('use'), 'Open doors'], ...(thief ? [[k('talk'), 'Talk to a villager']] : []), [k('sit'), 'Sit down'], [k('carry'), 'Carry a basket / broom'], ...(thief ? [...(hud.mode === 'killer' ? [] : [[k('flash'), 'Flashbang']]), [k('swap'), 'Switch look']] : []),
     ...(view === 'tps' && !hud.camLock ? [['Wheel', 'Camera zoom']] : []), [k('view'), view === 'fps' ? '3rd person' : '1st person'],
   ]
 }
@@ -106,6 +106,7 @@ export function Hud() {
         </div>
         {hud.mode === 'sanity' && <div className={`sanity ${hud.ghostT > 0 ? 'ghost' : ''}`}><b>{hud.ghostT > 0 ? `GHOST TIME ${Math.ceil(hud.ghostT)}s` : 'Citizen’s sanity'}</b><Bar value={hud.ghostT > 0 ? hud.ghostT / 20 : hud.sanity / 100} color={hud.ghostT > 0 ? 'pink' : 'cyan'} style={{ width: '12em' }} /></div>}
         {hud.mode === 'sanity' && hud.ghostT > 0 && <div className="ghost-tint" />}
+        {hud.blind > 0 && <div className="flashed" style={{ opacity: Math.min(1, hud.blind / 1.3) }} />}
         {announce && hud.status === 'playing' && (
           <div key={announce.id} className={`announce ${announce.tone}`}>
             {announce.icon && <Icon name={announce.icon} />}
@@ -132,6 +133,12 @@ export function Hud() {
             <div className="heat">
               <Icon name="warningCircle" style={{ height: '1.6em' }} />
               <Bar value={hud.heat} color={hud.heat > 0.7 ? 'red' : 'yellow'} style={{ width: '9em' }} />
+            </div>
+          )}
+          {hud.skills && (
+            <div className="skills">
+              {hud.skills.flashOn && <div className={`skill ${hud.skills.flash ? '' : 'out'}`}><kbd>{keyOf('flash')}</kbd><span>💥 Flashbang</span><b>×{hud.skills.flash}</b></div>}
+              <div className={`skill ${hud.skills.swap ? '' : 'out'}`}><kbd>{keyOf('swap')}</kbd><span>🎭 Switch look</span><b>×{hud.skills.swap}</b></div>
             </div>
           )}
           <button className="view-btn" onClick={() => bus.sim?.toggleView()} title="Switch camera">

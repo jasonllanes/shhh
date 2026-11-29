@@ -14,6 +14,7 @@ import { netMethods } from './simnet.js'
 const WALK = 1.9, RUN = 4.8
 const VIEW_RANGE = 26, SPOT_RANGE = 24
 const STEAL_TIME = 4.2, STEAL_REACH = 2.7
+const FLASH_RANGE = 16, FLASH_TIME = 4.5                     // flashbang: how far it reaches, and for how long the officers are blind
 const FIRE_COOLDOWN = 1.0
 const MAX_SHOT_RANGE = 48                     // click-to-shoot range in third person
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
@@ -244,6 +245,7 @@ export class Sim {
         const p = pk(posts.filter((q) => q.kind !== 'visit' && Math.hypot(q.x - ctr.x, q.z - ctr.z) > 14))
         const a = this.makeAgent('thief', pk(this.civ), p.x + rr(-1, 1), p.z + rr(-1, 1), rng)
         a.name = thiefNames[i % thiefNames.length]; thieves.push(a)
+        a.flash = killer ? 0 : (s.flash ?? 2); a.swap = s.swap ?? 1               // thief skills: flashbangs and look swaps left
       }
       if (this.match) this.netSeat(police, thieves)
       else this.human = humanRole === 'police' ? police[0] : thieves[0]
@@ -310,7 +312,7 @@ export class Sim {
   viewYaw(a) { return a.human ? this.cam.yaw : (a.vyaw ?? a.yaw) }
 
   canSee(p, t, range = VIEW_RANGE, half = BOT_FOV_HALF) {
-    if (t.hidden || p.hidden) return false
+    if (t.hidden || p.hidden || p.blindT > 0) return false          // (a flashbang blinds the police for a few seconds)
     const dx = t.x - p.x, dz = t.z - p.z, d = Math.hypot(dx, dz)
     if (d > range) return false
     if (d > 1.5 && Math.abs(wrap(Math.atan2(dx, dz) - this.viewYaw(p))) > half) return false
@@ -650,6 +652,12 @@ export class Sim {
     const pb = a.pb
     if (this.mode === 'sanity') return this.citizenBotThink(a, dt)
     a.cooldown = Math.max(0, a.cooldown - dt)
+    if (a.blindT > 0) {                                  // flashbanged: stands there rubbing their eyes
+      if (pb.mode === 'aim') { pb.mode = 'choose'; a.actor.target.aim = 0; a.actor.hold('gun', null) }
+      a.speed = 0; a.actor.target.head = 0.6; a.wasBlind = true
+      return
+    }
+    if (a.wasBlind) { a.wasBlind = false; a.actor.target.head = 0; pb.mode = 'choose'; a.path = [] }
     if (pb.mode === 'aim') {
       const tgt = a.aimTarget
       a.speed = 0
@@ -1128,6 +1136,10 @@ export class Sim {
       else if (a.seatGo) this.cancelSeat(a)
       else if (!a.stealing) { if (this.seatTarget) this.startSit(a, this.seatTarget); else if (ml === 0) { a.sitting = true; a.actor.seatH = 0.3 } }
     }
+    if (a.kind === 'thief') {                               // thief skills
+      if (consume('KeyT') && !a.stealing) this.useFlash(a)
+      if (consume('KeyX') && !a.stealing) this.useSwap(a)
+    }
     if (consume('KeyR') && !a.stealing) { a.pc = a.pc === 'basket' ? 'broom' : a.pc === 'broom' ? '' : 'basket'; sfx.pop() }      // carry a basket, then a broom, then nothing
     if (a.sitting && ml > 0) this.standUp(a)                // moving stands you back up
     if (a.seatGo) {                                         // walking to the chosen seat by itself
@@ -1595,7 +1607,7 @@ export class Sim {
     if (this.taskCd > 0) this.taskCd -= dt
     this.dark += ((this.mode === 'sanity' && this.ghostT > 0 ? 1 : 0) - this.dark) * Math.min(1, dt * 1.5)
     if (this.hurtT > 0) this.hurtT -= dt
-    for (const t of this.agents) { if (t.spotted > 0) t.spotted -= dt; if (t.slowT > 0) t.slowT -= dt }
+    for (const t of this.agents) { if (t.spotted > 0) t.spotted -= dt; if (t.slowT > 0) t.slowT -= dt; if (t.blindT > 0) t.blindT -= dt }
     if (this.mode === 'sanity' && !this.demo) { if (this.isAuth) { if (playing) this.sanityTick(dt) } else if (this.ghostT > 0) this.ghostT = Math.max(0, this.ghostT - dt) }
     for (let i = this.alerts.length - 1; i >= 0; i--) {
       const al = this.alerts[i]; al.t -= dt
@@ -1615,6 +1627,62 @@ export class Sim {
     this.netTick(dt)
     this.hudT -= dt
     if (this.hudT <= 0) { this.hudT = 0.1; this.cb.hud?.(this.hudState()) }
+  }
+
+  // ---- thief skills --------------------------------------------------------
+  // Flashbang: every officer within range with a clear line to the thief goes blind for a few seconds. Everybody runs this from the same event.
+  useFlash(a) {
+    if (!a.human || this.mode === 'killer' || this.status !== 'playing') return
+    if (!(a.flash > 0)) { this.toast(this.mode === 'killer' ? 'No flashbangs in this mode' : 'No flashbangs left!', 'bad', 'warningCircle'); return }
+    a.flash--
+    this.net?.bcast({ t: 'flash', s: a.id })
+    this.applyFlash(a)
+  }
+  applyFlash(a) {
+    this.fx.burst(a.x, 1.4, a.z, '#ffffff', 26, 5, 1.6); this.fx.ring(a.x, a.z, '#ffffff', 9, 0.8)
+    sfx.flash()
+    let hit = 0
+    for (const p of this.livePolice()) {
+      if (p.hidden || dist(p, a) > FLASH_RANGE || segmentBlocked(a.x, a.z, p.x, p.z)) continue
+      p.blindT = FLASH_TIME; hit++
+      if (p.pb?.mode === 'aim') { p.pb.mode = 'choose'; p.actor.target.aim = 0; p.actor.hold('gun', null) }
+    }
+    const me = this.me || this.human
+    const who = a.human || a === this.me ? 'You' : a.name
+    if (me?.kind === 'police') { if (me.blindT > 0) this.announce('Flashbang!', 'You are blinded for a few seconds', 'bad', 'warningCircle'); else if (dist(me, a) < 40) this.announce('Flashbang!', `${who} blinded the police`, 'bad', 'warningCircle') }
+    else if (me === a) this.announce('Flashbang!', hit ? `${hit} ${hit === 1 ? 'officer' : 'officers'} blinded — run!` : 'No officer was close enough', hit ? 'good' : 'bad', 'warningCircle')
+  }
+
+  // Switch look: the thief takes the appearance of another villager (the police lose track of them)
+  useSwap(a) {
+    if (!a.human || this.status !== 'playing') return
+    if (!(a.swap > 0)) { this.toast('No look swaps left!', 'bad', 'warningCircle'); return }
+    const pool = this.civ.filter((s) => s !== a.slug)
+    if (!pool.length) return
+    a.swap--
+    const slug = pool[Math.floor(Math.random() * pool.length)]
+    this.net?.bcast({ t: 'skin', s: a.id, slug })
+    this.reskin(a, slug)
+    this.toast(`You look like someone else now! (${a.swap} swap${a.swap === 1 ? '' : 's'} left)`, 'good', 'tickV2')
+  }
+  reskin(a, slug) {
+    if (!ALL_VILLAGERS.includes(slug) || slug === a.slug) return
+    const old = a.actor
+    const na = new Actor(slug, { scale: old.scale })
+    Object.assign(na.ov, old.ov); Object.assign(na.target, old.target)
+    na.seatH = old.seatH; na.frozen = old.frozen
+    for (const [slot, pr] of Object.entries(old.props)) na.hold(slot, pr.kind)
+    if (old.curName) na.play(old.curName, 0)
+    na.root.visible = old.root.visible
+    na.root.position.copy(old.root.position); na.root.rotation.y = old.root.rotation.y
+    this.agentsGroup.remove(old.root); old.dispose()
+    this.agentsGroup.add(na.root)
+    if (this.hover === a) this.setHover(null)
+    if (a.glow) { a.glow = false; if (a.aura) { this.agentsGroup.remove(a.aura); a.aura.traverse((o) => { o.geometry?.dispose(); o.material?.dispose() }); a.aura = a.auraMesh = null } }
+    a.actor = na; a.slug = slug
+    this.fx.burst(a.x, 1.0, a.z, '#d9d2ff', 18, 2.6, 1.2)
+    a.spotted = 0
+    for (const p of this.livePolice()) p.susp?.delete(a.id)            // the officers lose track of them
   }
 
   // what a player carries (a basket in the left hand, a broom in the right; the pistol or bow takes the right hand when it is raised)
@@ -1954,6 +2022,8 @@ export class Sim {
       prompt: this.prompt,
       stealP: h?.kind === 'thief' ? h.stealP : 0,
       heat: this.heat,
+      blind: h?.kind === 'police' ? Math.max(0, h.blindT || 0) : 0,
+      skills: (this.me || h)?.kind === 'thief' ? { flash: (this.me || h).flash || 0, swap: (this.me || h).swap || 0, flashOn: this.mode !== 'killer' } : null,
       zoom: this.zoom,
       camLock: (world.cfg.cam.distRange || [0, 1])[0] === (world.cfg.cam.distRange || [0, 1])[1],       // a fixed-angle map: no camera zoom
       view: this.view,

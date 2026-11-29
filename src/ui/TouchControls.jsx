@@ -11,6 +11,8 @@ const ACT = {
   aim: [() => touchAim(true), () => touchAim(false)],
   sit: [() => tapKey('KeyC')],
   carry: [() => tapKey('KeyR')],
+  flash: [() => tapKey('KeyT')],
+  swap: [() => tapKey('KeyX')],
   talk: [() => holdKey('KeyQ', true), () => holdKey('KeyQ', false)],
   run: [() => holdKey('ShiftLeft', true), () => holdKey('ShiftLeft', false)],
   view: [() => bus.sim?.toggleView()],

@@ -43,6 +43,8 @@ export const netMethods = {
       case 'door': { const d = world.doors.find((x) => x.id === m.d); if (d) this.setDoor(d, m.open, m.hold || 0); return }
       case 'heat': this.heat += (m.v - this.heat) * 0.5; return
       case 'gasp': sfx.gasp(); return
+      case 'flash': { const a = this.seats[m.s - 1]; if (a && a.kind === 'thief' && a.owner === from && this.mode !== 'killer') this.applyFlash(a); return }
+      case 'skin': { const a = this.seats[m.s - 1]; if (a && a.kind === 'thief' && a.owner === from) this.reskin(a, m.slug); return }
     }
   },
 

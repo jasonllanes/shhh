@@ -434,7 +434,7 @@ export function buildOfficeMap({ world, box, doorBox, post, seed }) {
     navHalf: 38,
     center: { x: 0, z: 0.2 },
     floorY: 0.05,
-    cam: { pitch: 0.3, dist: 5.2, pitchRange: [-0.5, 1.2], distRange: [2.8, 11], noIndoor: true },
+    cam: { pitch: 0.3, dist: 5.2, pitchRange: [0.3, 0.3], distRange: [5.2, 5.2], noIndoor: true },     // fixed angle: no zooming out to look into the other rooms
     walkable,
     minLoot: 9,
     interiorLight: true,

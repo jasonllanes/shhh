@@ -158,6 +158,7 @@ function aimBone(bone, child, dir, w = 1) {
 export class Actor {
   constructor(slug, { scale = 1 } = {}) {
     this.slug = slug
+    this.scale = scale
     const a = assets.chars[slug]
     this.gender = a.gender
     this.root = new THREE.Group()

@@ -13,7 +13,7 @@ import { getBackend, normCode, NetError } from './backend.js'
 import { clean as cleanCustom } from '../game/customMap.js'
 
 // ------------------------------------------------------------------ settings --
-export const ROOM_DEFAULTS = { mode: 'steal', roles: 'choose', map: 'forest', thieves: 1, police: 1, npcs: 40, loot: 5, minutes: 6, alerts: true, instant: true, bots: [] }
+export const ROOM_DEFAULTS = { mode: 'steal', roles: 'choose', map: 'forest', thieves: 1, police: 1, npcs: 40, loot: 5, minutes: 6, alerts: true, instant: false, flash: 2, swap: 1, bots: [] }
 const MAPS = ['forest', 'office', 'dungeon']
 const clampInt = (v, lo, hi, d) => (Number.isFinite(+v) ? Math.max(lo, Math.min(hi, Math.round(+v))) : d)
 export function normalizeSettings(s = {}) {
@@ -30,7 +30,9 @@ export function normalizeSettings(s = {}) {
     loot: clampInt(s.loot, 3, 10, d.loot),
     minutes: clampInt(s.minutes, 3, 12, d.minutes),
     alerts: s.alerts !== false,
-    instant: s.instant !== false,
+    instant: s.instant === true,
+    flash: mode === 'killer' ? 0 : clampInt(s.flash, 0, 5, d.flash),       // thief skills: how many flashbangs / look swaps each thief gets
+    swap: clampInt(s.swap, 0, 5, d.swap),
   }
   // seats the host chose to give to a bot (every other empty seat stays open for a player and is simply dropped if nobody takes it)
   const valid = new Set(slotIds(out))
