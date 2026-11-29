@@ -14,7 +14,7 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body, #root { margin: 0; height: 100%; overflow: hidden; background: #f7d9b0; }
 body { font-family: 'Fredoka Variable', 'Fredoka', system-ui, sans-serif; color: var(--cocoa); -webkit-font-smoothing: antialiased; user-select: none; }
-#root { font-size: clamp(13px, 2.05vh, 22px); }
+#root { font-size: clamp(10px, 2.05vh, 22px); }
 canvas { display: block; outline: none; }
 .stage { position: fixed; inset: 0; }
 .stage canvas { position: absolute; inset: 0; }
@@ -568,3 +568,85 @@ button.ws-face { cursor: pointer; }
 .ws-o.on { background: #fff6bf; border-color: var(--sun); box-shadow: 0 0 0.6em rgba(255, 200, 60, 0.8); } .ws-o.off { background: #ffe3e3; }
 .ws-o .ws-pic { width: 3.8em; height: 3.8em; }
 .ws-foot { display: flex; align-items: center; gap: 0.4em; } .ws-foot small { flex: 1; font-size: 0.72em; opacity: 0.8; } .ws-foot .btn { min-width: 0; font-size: 0.8em; }
+
+/* ───────────────────────── Announcements ───────────────────────── */
+.announce { position: absolute; top: 5.6em; left: 50%; transform: translateX(-50%); z-index: 7; display: flex; align-items: center; gap: 0.7em; padding: 0.35em 1.4em 0.5em 0.9em; max-width: min(34em, 92vw); text-align: left; background: var(--cream); border: 0.2em solid var(--ink); border-radius: 1.4em; box-shadow: 0 0.3em 0 var(--ink), 0 0 1.6em rgba(190, 255, 120, 0.9); animation: announce 4.2s cubic-bezier(0.3, 1.4, 0.5, 1) both; }
+.announce.bad { box-shadow: 0 0.3em 0 var(--ink), 0 0 1.6em rgba(255, 90, 120, 0.95); }
+.announce > img { height: 2.8em; flex: none; filter: drop-shadow(0 0.1em 0 rgba(58, 37, 66, 0.35)); }
+.announce b { display: block; font-size: 1.35em; line-height: 1.05; }
+.announce span { display: block; margin-top: 0.15em; font-size: 1em; font-weight: 700; color: var(--berry); }
+@keyframes announce { 0% { transform: translate(-50%, -2em) scale(0.6); opacity: 0; } 8% { transform: translate(-50%, 0) scale(1.08); opacity: 1; } 14% { transform: translate(-50%, 0) scale(1); } 88% { transform: translate(-50%, 0) scale(1); opacity: 1; } 100% { transform: translate(-50%, -1em) scale(0.95); opacity: 0; } }
+
+/* ───────────────────────── Controls panel ───────────────────────── */
+.controls-modal { width: min(46em, 96vw); }
+.ctl-inner { display: grid !important; grid-template-columns: 1fr !important; gap: 0.5em; max-height: calc(94vh - 10em); overflow: auto; scrollbar-width: thin; }
+.ctl-top { display: flex; flex-direction: column; gap: 0.3em; }
+.ctl-row { display: flex; align-items: center; gap: 0.7em; flex-wrap: wrap; }
+.ctl-top small, .ctl-foot small { font-size: 0.78em; line-height: 1.2; opacity: 0.85; }
+.ctl-keys h3 { margin: 0 0 0.3em; }
+.kr { display: flex; align-items: center; justify-content: space-between; gap: 0.6em; padding: 0.14em 0; border-top: 0.08em dashed rgba(138, 90, 60, 0.3); font-weight: 500; font-size: 0.9em; }
+.kcap { min-width: 6em; font: inherit; font-weight: 700; padding: 0.1em 0.8em 0.18em; border-radius: 0.7em; border: 0.14em solid var(--cocoa-2); border-bottom-width: 0.26em; background: #fff; color: var(--cocoa); cursor: pointer; outline: none; }
+.kcap:hover { background: #fff6bf; }
+.kcap.changed { border-color: var(--pink); }
+.kcap.listening { background: var(--sun); color: #fff; border-color: var(--ink); animation: pulse 0.8s ease-in-out infinite; }
+.ctl-note { margin-top: 0.3em; padding: 0.2em 0.6em; border-radius: 0.7em; background: #ffe3e3; color: #8a1d33; font-weight: 600; font-size: 0.82em; }
+.ctl-foot { display: flex; align-items: center; justify-content: space-between; gap: 0.6em; margin-top: 0.4em; }
+.seg { display: inline-flex; border: 0.14em solid var(--cocoa-2); border-radius: 1em; overflow: hidden; background: #fff; }
+.seg button { font: inherit; font-weight: 600; font-size: 0.9em; padding: 0.1em 0.8em 0.15em; border: 0; background: transparent; color: var(--cocoa); cursor: pointer; outline: none; white-space: nowrap; }
+.seg button.on { background: var(--lime); color: #34410a; }
+.layout-editor { position: fixed; inset: 0; z-index: 40; background: rgba(40, 20, 50, 0.72); }
+.le-bar { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 0.5em; flex-wrap: wrap; justify-content: center; padding: 0.3em 0.8em 0.4em; max-width: 96vw; }
+
+/* ───────────────────────── Touch screen ───────────────────────── */
+.touch-ui { position: fixed; inset: 0; z-index: 5; pointer-events: none; touch-action: none; }
+.touch-ui.editing { z-index: 41; pointer-events: auto; }
+.touch-look { position: absolute; inset: 0; pointer-events: auto; touch-action: none; }
+.tpos { position: absolute; width: 0; height: 0; pointer-events: none; }
+.tbtn { position: absolute; left: -2.6em; top: -2.6em; width: 5.2em; height: 5.2em; border-radius: 50%; border: 0.2em solid var(--ink); border-bottom-width: 0.34em; background: rgba(255, 243, 223, 0.78); color: var(--ink); font: inherit; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; pointer-events: auto; touch-action: none; outline: none; user-select: none; -webkit-user-select: none; box-shadow: 0 0.2em 0.5em rgba(40, 20, 50, 0.4); transition: transform 0.08s, background 0.1s; }
+.tbtn.big { left: -3.3em; top: -3.3em; width: 6.6em; height: 6.6em; background: rgba(195, 226, 74, 0.82); }
+.tbtn.small { left: -1.9em; top: -1.9em; width: 3.8em; height: 3.8em; }
+.tbtn .ti { font-size: 2em; }
+.tbtn.small .ti { font-size: 1.5em; }
+.tbtn .tl { font-size: 0.72em; font-weight: 700; margin-top: 0.1em; }
+.tbtn.small .tl { display: none; }
+.tbtn.down { transform: scale(0.9); background: rgba(247, 185, 74, 0.92); }
+.tbtn.editing, .tstick.editing { outline: 0.2em dashed #fff; cursor: grab; }
+.tstick { position: absolute; left: -4.4em; top: -4.4em; width: 8.8em; height: 8.8em; border-radius: 50%; background: rgba(255, 243, 223, 0.32); border: 0.2em solid rgba(58, 37, 66, 0.7); pointer-events: auto; touch-action: none; display: grid; place-items: center; }
+.tstick-knob { width: 3.8em; height: 3.8em; border-radius: 50%; background: rgba(255, 243, 223, 0.9); border: 0.2em solid var(--ink); box-shadow: 0 0.2em 0.4em rgba(40, 20, 50, 0.4); }
+.tstick .tlabel { position: absolute; bottom: -1.6em; color: #fff; font-weight: 700; }
+.rotate-note { display: none; }
+
+body.touch { overscroll-behavior: none; }
+body.touch .hud .guide, body.touch .hud .view-btn { display: none; }
+body.touch .hud .prompt { bottom: 8em; }
+@media (orientation: portrait) {
+  body.touch .rotate-note { display: grid; position: fixed; inset: 0; z-index: 90; place-items: center; background: rgba(70, 30, 60, 0.85); font-size: 1.4em; text-align: center; }
+  body.touch .rotate-note .paper { padding: 0.6em 1.2em; max-width: 80vw; }
+}
+/* phones held sideways: everything a little smaller, and the HUD trimmed so the buttons have room */
+@media (pointer: coarse), (max-height: 520px) {
+  body.touch .hud-right { width: 8.6em; top: 0.4em; right: 0.4em; }
+  body.touch .hud-right .minimap-wrap { width: 7.4em; height: 7.4em; margin-top: 0.6em; }
+  body.touch .hud-left { transform: scale(0.82); transform-origin: top left; top: 0.4em; left: 0.4em; }
+  body.touch .hud-top { top: 0.3em; }
+  body.touch .timer { font-size: 1em; }
+  body.touch .announce { top: 3.6em; font-size: 0.85em; }
+  body.touch .corner { top: 0.4em; right: 9.6em; }
+  body.touch .corner.ingame { right: 9.6em; }
+  body.touch .toasts { bottom: 8.6em; left: 0.4em; width: 14em; font-size: 0.9em; }
+  body.touch .players { display: none; }
+}
+
+/* a phone held sideways is only ~390px tall: the title becomes two columns and the credits go */
+@media (max-height: 520px) {
+  .title-col { flex-direction: row; gap: 2.4em; transform: none; }
+  .title-col .logo-img { width: min(15em, 70vh); }
+  .title-col .wordmark { display: none; }
+  .menu-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 0.1em 0.5em; align-items: center; justify-items: center; }
+  .menu-buttons > .btn.big { grid-column: 1 / -1; }
+  .menu-buttons > .menu-row { grid-column: 1 / -1; }
+  .credits { display: none; }
+  .lobby { max-height: 99vh; }
+  .lobby .inner { max-height: calc(99vh - 6.5em); }
+  .help { max-height: 96vh; }
+}

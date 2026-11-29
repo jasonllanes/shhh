@@ -215,6 +215,7 @@ export const netMethods = {
 
   applySpot(t) {
     t.spotted = 7
+    this.announce(t.human ? 'An officer spotted you stealing!' : `${t.name} was spotted stealing!`, `${this.toGo()} · the police are closing in`, 'bad', 'warningCircle')
     if (this.human?.kind === 'police') { this.toast(`Spotted ${t.name} stealing! Find the glowing mark!`, 'good', 'warningCircle'); sfx.alert() }
   },
 
@@ -298,9 +299,9 @@ export const netMethods = {
     const active = this.status === 'playing' || this.status === 'ended'
     if (active) { c.yaw -= input.dx * 0.0022; c.pitchF = Math.max(-1.45, Math.min(1.45, c.pitchF + input.dy * 0.0022)) }
     input.dx = input.dy = input.wheel = 0
-    const fwd = (k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0), rt = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0)
+    const fwd = Math.max(-1, Math.min(1, (k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0) - input.sy)), rt = Math.max(-1, Math.min(1, (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0) + input.sx))
     const up = (k.has('Space') ? 1 : 0) - (k.has('KeyC') ? 1 : 0)
-    const sp = (k.has('ShiftLeft') ? 16 : 7) * dt
+    const sp = (k.has('ShiftLeft') || input.stickRun ? 16 : 7) * dt
     const cp = Math.cos(c.pitchF), sn = Math.sin(c.pitchF)
     const vx = Math.sin(c.yaw) * cp, vy = -sn, vz = Math.cos(c.yaw) * cp
     if (active) {

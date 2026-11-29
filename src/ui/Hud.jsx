@@ -6,6 +6,9 @@ import { requestLock, input } from '../game/input.js'
 import { Minimap } from './Minimap.jsx'
 import { openFeedback } from './Feedback.jsx'
 import { useNet } from '../net/session.js'
+import { TouchControls } from './TouchControls.jsx'
+import { useControlMode } from '../game/controls.js'
+import { useBinds, keyOf, promptKey } from '../game/keymap.js'
 
 const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`
 
@@ -21,13 +24,21 @@ const SANITY_ROLE = {
 const KILLER_ROLE = { name: 'Player', icon: 'sword', card: 'card_pink', goal: 'Everybody races to steal — and everybody is hunting everybody. Shoot a rival to eliminate them, but shoot a villager and you are slowed down!' }
 const roleInfo = (hud) => (hud.mode === 'killer' ? KILLER_ROLE : hud.mode === 'sanity' ? SANITY_ROLE[hud.role] : ROLE[hud.role])
 
-const guideRows = (thief, view, hud, aimMode) => [
-  ['WASD', 'Move'], ['Shift', 'Run'], ['Esc', 'Pause'], ['Alt', 'Free mouse'],
-  ...(hud.mode === 'killer' ? [['Click / F', 'Stab (get close)']] : hud.canKill ? [['R-click', aimMode === 'hold' ? 'Hold to aim' : 'Aim (tap)'], ['Click', 'Shoot']] : []),
-  ...(thief ? [[hud.mode === 'sanity' ? 'E' : 'Hold E', hud.mode === 'sanity' ? 'Do a task' : 'Steal']] : []),
-  ['E', 'Open doors'], ...(thief ? [['Q', 'Talk to a villager']] : []), ['C', 'Sit down'],
-  ...(view === 'tps' ? [['Wheel', 'Camera zoom']] : []), ['V', view === 'fps' ? '3rd person' : '1st person'],
-]
+const guideRows = (thief, view, hud, aimMode) => {
+  const k = keyOf
+  return [
+    [`${k('forward')}${k('left')}${k('back')}${k('right')}`, 'Move'], [k('run'), 'Run'], ['Esc', 'Pause'], ['Alt', 'Free mouse'],
+    ...(hud.mode === 'killer' ? [[`Click / ${k('fire')}`, 'Stab (get close)']] : hud.canKill ? [['R-click', aimMode === 'hold' ? 'Hold to aim' : 'Aim (tap)'], ['Click', 'Shoot']] : []),
+    ...(thief ? [[hud.mode === 'sanity' ? k('use') : `Hold ${k('use')}`, hud.mode === 'sanity' ? 'Do a task' : 'Steal']] : []),
+    [k('use'), 'Open doors'], ...(thief ? [[k('talk'), 'Talk to a villager']] : []), [k('sit'), 'Sit down'],
+    ...(view === 'tps' ? [['Wheel', 'Camera zoom']] : []), [k('view'), view === 'fps' ? '3rd person' : '1st person'],
+  ]
+}
+// the prompt names a key by its default letter; show the one this player set (or the button's name on a touch screen)
+const promptText = (text, touch) => {
+  const t = text.replace('Hold E to ', 'Hold to ')
+  return touch ? t.replace(/^Press E to /, '').replace(/^Hold to /, 'Hold Use to ') : t.replace(/E/g, promptKey('E'))
+}
 
 // at game over: arrows on the screen edge pointing at any thief you can't currently see
 function RevealArrows() {
@@ -71,8 +82,12 @@ export function Hud() {
   const camFollow = useStore((s) => s.settings.camFollow)
   const aimMode = useStore((s) => s.settings.aimMode)
   const swap = useStore((s) => s.swap)
+  const announce = useStore((s) => s.announce)
   const setSettings = useStore((s) => s.setSettings)
   const online = useStore((s) => !!s.match)
+  const touch = useControlMode() === 'touch'
+  useBinds()
+  const setShowControls = useStore((s) => s.setShowControls)
   const leaveRoom = useNet((s) => s.leave)
   if (!hud || !hud.role) return null
   const r = roleInfo(hud)
@@ -91,7 +106,13 @@ export function Hud() {
         </div>
         {hud.mode === 'sanity' && <div className={`sanity ${hud.ghostT > 0 ? 'ghost' : ''}`}><b>{hud.ghostT > 0 ? `GHOST TIME ${Math.ceil(hud.ghostT)}s` : 'Citizen’s sanity'}</b><Bar value={hud.ghostT > 0 ? hud.ghostT / 20 : hud.sanity / 100} color={hud.ghostT > 0 ? 'pink' : 'cyan'} style={{ width: '12em' }} /></div>}
         {hud.mode === 'sanity' && hud.ghostT > 0 && <div className="ghost-tint" />}
-        {hud.ghostView && <div className="ghost-hint pop-text">👻 Ghost · {hud.ghostView === 'free' ? 'free camera' : hud.ghostView === 'police' ? 'police view' : 'player view'} — <kbd>G</kbd> change view · <kbd>Tab</kbd> next · <kbd>Space</kbd>/<kbd>C</kbd> up/down</div>}
+        {announce && hud.status === 'playing' && (
+          <div key={announce.id} className={`announce ${announce.tone}`}>
+            {announce.icon && <Icon name={announce.icon} />}
+            <div><b className="pop-text">{announce.title}</b><span>{announce.sub}</span></div>
+          </div>
+        )}
+        {hud.ghostView && <div className="ghost-hint pop-text">👻 Ghost · {hud.ghostView === 'free' ? 'free camera' : hud.ghostView === 'police' ? 'police view' : 'player view'} {touch ? '— use the buttons to change view, watch the next player and fly up or down' : <>— <kbd>{keyOf('ghost')}</kbd> change view · <kbd>{keyOf('next')}</kbd> next · <kbd>{keyOf('up')}</kbd>/<kbd>{keyOf('sit')}</kbd> up/down</>}</div>}
         {hud.mode === 'killer' && <div className="hp"><Icon name="warningCircle" style={{ height: '1.4em' }} /><Bar value={hud.hp / 100} color="red" style={{ width: '9em' }} /></div>}
         {hud.hurt && <div className="hurt-tint" />}
         {((hud.team && hud.team.length > 1) || (hud.players && hud.players.length > 1)) && (
@@ -113,8 +134,8 @@ export function Hud() {
               <Bar value={hud.heat} color={hud.heat > 0.7 ? 'red' : 'yellow'} style={{ width: '9em' }} />
             </div>
           )}
-          <button className="view-btn" onClick={() => bus.sim?.toggleView()} title="Switch camera (V)">
-            <kbd>V</kbd> {hud.view === 'fps' ? 'First person' : 'Third person'}
+          <button className="view-btn" onClick={() => bus.sim?.toggleView()} title="Switch camera">
+            <kbd>{keyOf('view')}</kbd> {hud.view === 'fps' ? 'First person' : 'Third person'}
           </button>
           <div className="tasks paper">
             <div className="tasks-h">
@@ -162,7 +183,7 @@ export function Hud() {
 
         {hud.prompt && hud.status === 'playing' && (
           <div className="prompt">
-            <div className="pill"><kbd>{hud.prompt.key}</kbd> {hud.prompt.text.replace('Hold E to ', 'Hold to ')}</div>
+            <div className="pill"><kbd>{promptKey(hud.prompt.key)}</kbd> {promptText(hud.prompt.text, touch)}</div>
             {thief && hud.stealP > 0.01 && <Bar value={hud.stealP} color="green" style={{ width: '12em' }} />}
           </div>
         )}
@@ -178,16 +199,17 @@ export function Hud() {
           </>
         )}
 
-        {input.free && hud.status === 'playing' && !paused && <div className="lockhint pop-text">Mouse is free — press Alt or click the game to capture it</div>}
-        {!input.locked && !input.free && hud.status === 'playing' && !paused && <div className="lockhint pop-text">Click the game to look around with the mouse</div>}
+        {!touch && input.free && hud.status === 'playing' && !paused && <div className="lockhint pop-text">Mouse is free — press Alt or click the game to capture it</div>}
+        {!touch && !input.locked && !input.free && hud.status === 'playing' && !paused && <div className="lockhint pop-text">Click the game to look around with the mouse</div>}
       </div>
 
       {hud.status === 'ended' && <RevealArrows />}
+      {touch && !paused && (hud.status === 'playing' || hud.status === 'ended') && <TouchControls hud={hud.status === 'playing' ? hud : { ...hud, canKill: false }} lookOnly={hud.status !== 'playing'} />}
 
       {swap && (
         <div key={swap.id} className="swap-banner">
           <div className="pop-text">{swap.watch ? 'You are a ghost now!' : swap.kind === 'thief' ? 'Your thief was caught!' : 'Your officer is out!'}</div>
-          <div className="paper">{swap.watch ? <>Fly around freely — <kbd>G</kbd> switches to the police’s or another player’s view</> : <>Now playing as <b>{swap.name}</b></>}</div>
+          <div className="paper">{swap.watch ? <>Fly around freely — {touch ? 'the Camera button' : <kbd>{keyOf('ghost')}</kbd>} switches to the police’s or another player’s view</> : <>Now playing as <b>{swap.name}</b></>}</div>
         </div>
       )}
 
@@ -232,6 +254,7 @@ export function Hud() {
             </div>
             <Btn color="green" size="big" onClick={() => { setPaused(false); requestLock() }}>Resume</Btn>
             <div className="menu-row">
+              <Btn color="blue" size="small" onClick={() => setShowControls(true)}>Controls</Btn>
               <Btn color="yellow" size="small" onClick={() => { const s = bus.sim; openFeedback({ shot: bus.capture?.(), context: { map: s?.settings.map, role: s?.human?.kind, view: s?.view, online } }) }}>Feedback</Btn>
               <Btn color="cream" size="small" sound="back" onClick={() => { setPaused(false); if (online) leaveRoom('title'); else go('title') }}>{online ? 'Leave room' : 'Quit to menu'}</Btn>
             </div>

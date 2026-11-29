@@ -25,6 +25,7 @@ export function Title() {
   const go = useStore((s) => s.go)
   const setHelp = useStore((s) => s.setHelp)
   const setAbout = useStore((s) => s.setAbout)
+  const setControls = useStore((s) => s.setShowControls)
   return (
     <>
       <div className="tint" />
@@ -40,6 +41,7 @@ export function Title() {
               <Btn color="yellow" size="small" icon="mail" onClick={() => setAbout(true)}>About</Btn>
               <Btn color="cyan" size="small" icon="options" onClick={() => setHelp(true)}>Help</Btn>
             </div>
+            <Btn color="blue" size="small" icon="settings" onClick={() => setControls(true)}>Controls</Btn>
             <Btn color="red" size="small" disabled icon="close">Exit</Btn>
           </div>
         </div>

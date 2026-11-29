@@ -801,6 +801,7 @@ export class Sim {
     const bn = by?.name || 'An officer'
     if (how === 'stab') this.toast(t.human ? 'You were taken out!' : `${t.name} was taken out!`, 'bad', 'warningCircle')
     else this.toast(witness ? `${bn === 'You' ? 'You' : bn} caught ${t.name === 'You' ? 'you' : t.name} red-handed!` : `${bn === 'You' ? 'You' : bn} shot ${t.name === 'You' ? 'you' : t.name}!`, 'good', 'sword')
+    this.announceCatch(t, by, how)
     if (t.human) {
       if (this.net) this.beginSpectate(t)                      // online: you become a ghost; the host ends the round when nobody is left
       else if (this.mode === 'killer') this.finish('thieves', `${bn} got you!`, 'Eliminated', this.freeThieves()[0]?.id ?? null)
@@ -811,6 +812,22 @@ export class Sim {
       }
     }
     if (this.net ? this.isAuth : !t.human) this.checkEnd()
+  }
+
+  // a big banner for everybody: who was caught or spotted, and how many are still to go
+  announce(title, sub, tone = 'good', icon = 'sword') { this.cb.announce?.({ id: Math.random(), title, sub, tone, icon }) }
+  toGo() {
+    const n = this.freeThieves().length, ghost = this.mode === 'sanity'
+    if (this.mode === 'killer') return n <= 1 ? 'One player left standing!' : `${n} players still in`
+    if (n === 0) return ghost ? 'That was the last ghost!' : 'That was the last thief!'
+    return n === 1 ? (ghost ? '1 ghost to go' : '1 thief to go') : `${n} ${ghost ? 'ghosts' : 'thieves'} to go`
+  }
+  announceCatch(t, by, how) {
+    const who = (a) => (!a ? 'An officer' : a.human ? 'You' : a.name), me = t.human
+    const tn = me ? 'you' : t.name, bn = who(by)
+    const title = how === 'stab' ? (me ? 'You were taken out!' : `${t.name} was taken out!`)
+      : how === 'witness' ? `${bn} caught ${tn} red-handed!` : `${bn} shot ${me ? 'you' : `the ${this.mode === 'sanity' ? 'ghost' : 'thief'} ${t.name}`}!`
+    this.announce(title, this.toGo(), how === 'stab' || me ? 'bad' : 'good', how === 'stab' ? 'warningCircle' : 'sword')
   }
 
   eliminatePolice(p, why) {
@@ -985,8 +1002,8 @@ export class Sim {
 
     const fps = this.view === 'fps'
     this._follow = 0
-    const fx = (held('KeyW') ? 1 : 0) - (held('KeyS') ? 1 : 0)
-    const rx = (held('KeyD') ? 1 : 0) - (held('KeyA') ? 1 : 0)
+    const fx = clamp((held('KeyW') ? 1 : 0) - (held('KeyS') ? 1 : 0) - input.sy, -1, 1)       // (input.sx / sy: the touch joystick)
+    const rx = clamp((held('KeyD') ? 1 : 0) - (held('KeyA') ? 1 : 0) + input.sx, -1, 1)
     const camYaw = this.cam.yaw
     let cy = camYaw
     if (fps) {
@@ -1001,7 +1018,7 @@ export class Sim {
     let mz = Math.cos(cy) * fx + Math.sin(cy) * rx
     const ml = Math.hypot(mx, mz)
     if (ml > 0) { mx /= ml; mz /= ml }
-    const wantRun = held('ShiftLeft') || held('ShiftRight')
+    const wantRun = held('ShiftLeft') || input.stickRun
 
     const cPress = consume('KeyC')
     if (cPress) {

@@ -9,7 +9,19 @@ export const BUILTIN = [
   { id: 'dungeon', name: 'Dungeon', base: 'dungeon', icon: 'chestSkull' },
 ]
 const KEY = 'shhh-maps'
-const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || '[]').map(clean).filter(Boolean) } catch { return [] } }
+// Maps saved before the medieval cast existed may carry a list of modern characters, which would keep the Forest and Dungeon modern.
+// Once, those lists are cleared so the map goes back to its own cast (you can still pick any characters afterwards).
+const MIGRATED = 'shhh-maps-medieval'
+const read = () => {
+  try {
+    let maps = JSON.parse(localStorage.getItem(KEY) || '[]').map(clean).filter(Boolean)
+    if (!localStorage.getItem(MIGRATED)) {
+      maps = maps.map((m) => (m.base !== 'office' && m.characters && !m.characters.some((x) => x.startsWith('med_')) ? { ...m, characters: null } : m))
+      localStorage.setItem(KEY, JSON.stringify(maps)); localStorage.setItem(MIGRATED, '1')
+    }
+    return maps
+  } catch { return [] }
+}
 export const newId = () => 'c' + Math.random().toString(36).slice(2, 8)
 const r2 = (v) => Math.round(v * 100) / 100
 const KEEP = /Wall|Floor|Door|Rug|Ceiling|Pillar|pillar|wall|floor|column|ceiling/        // structure: never picked up by the delete tool

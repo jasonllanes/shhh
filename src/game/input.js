@@ -1,4 +1,8 @@
-// Keyboard + mouse state shared with the simulation.
+import { translate } from './keymap.js'
+
+// Keyboard + mouse (or touch) state shared with the simulation.
+// The keys the simulation reads are always the DEFAULT keys (KeyW, KeyE ...): a rebound key is translated on the way in (see keymap.js),
+// and the on-screen touch buttons press those same keys.
 // Both camera views capture the mouse (pointer lock): the mouse looks around and the crosshair stays in the centre.
 //  · third person ('tps'): chase camera behind the character
 //  · first person ('fps'): camera in the character's head
@@ -12,12 +16,21 @@ export const input = {
   locked: false,
   enabled: false,
   suppressPause: false,
+  touch: false,             // phone / tablet controls (joystick + buttons): the mouse and the pointer lock are not used
+  sx: 0, sy: 0, stickRun: false,   // the touch joystick: x right, y down (-1..1), and pushed all the way out
   free: false,              // Alt: the mouse is released so you can use the cursor; Alt (or a click on the game) captures it again
   onPauseRequest: null,
 }
 
 export const consume = (code) => (input.pressed.delete(code) ? true : false)
-export function resetInput() { input.keys.clear(); input.pressed.clear(); input.dx = input.dy = input.wheel = 0; input.lmb = input.rmb = input.lmbPressed = input.rmbPressed = false }
+export function resetInput() { input.keys.clear(); input.pressed.clear(); input.dx = input.dy = input.wheel = 0; input.lmb = input.rmb = input.lmbPressed = input.rmbPressed = false; input.sx = input.sy = 0; input.stickRun = false }
+
+// what the touch buttons do: press a key for a moment, hold one, or aim
+export const tapKey = (code) => { if (input.enabled) input.pressed.add(code) }
+export function holdKey(code, on) {
+  if (on) { if (input.enabled) { input.pressed.add(code); input.keys.add(code) } } else input.keys.delete(code)
+}
+export function touchAim(on) { input.rmb = on; if (on) input.rmbPressed = true }
 
 let canvasEl = null
 function track(e) {
@@ -32,19 +45,22 @@ function toggleFree() {
 function down(e) {
   if (!input.enabled) return
   if (e.code === 'AltLeft' || e.code === 'AltRight') { e.preventDefault(); if (!e.repeat) toggleFree(); return }
-  if (e.code === 'Escape' && !input.locked && !e.repeat) input.onPauseRequest?.()     // nothing captured: Esc pauses directly
+  if (e.code === 'Escape' && (!input.locked || input.touch) && !e.repeat) input.onPauseRequest?.()     // nothing captured: Esc pauses directly
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault()
-  if (!e.repeat) input.pressed.add(e.code)
-  input.keys.add(e.code)
+  const c = translate(e.code)
+  if (!c) return
+  if (!e.repeat) input.pressed.add(c)
+  input.keys.add(c)
 }
-function up(e) { if (e.code === 'AltLeft' || e.code === 'AltRight') e.preventDefault(); input.keys.delete(e.code) }
+function up(e) { if (e.code === 'AltLeft' || e.code === 'AltRight') e.preventDefault(); const c = translate(e.code); if (c) input.keys.delete(c) }
 function move(e) {
+  if (input.touch) return
   track(e)
   if (!input.enabled) return
   if (input.locked) { input.dx += e.movementX; input.dy += e.movementY }
 }
 function mdown(e) {
-  if (!input.enabled) return
+  if (!input.enabled || input.touch) return
   track(e)
   if (e.button === 0) {
     input.lmb = true
@@ -59,6 +75,7 @@ function mup(e) {
 }
 function wheel(e) { if (input.enabled && input.mode === 'tps') { input.wheel += e.deltaY; e.preventDefault() } }
 function lockChange() {
+  if (input.touch) return
   const was = input.locked
   input.locked = document.pointerLockElement === canvasEl
   if (input.locked) input.free = false
@@ -92,6 +109,7 @@ export function attachInput(canvas) {
 }
 
 export function requestLock() {
+  if (input.touch) return
   try { const p = canvasEl?.requestPointerLock?.(); p?.catch?.(() => {}) } catch { /* denied / headless */ }
 }
 

@@ -37,6 +37,12 @@ npm run build      # production build in dist/
 Controls: `WASD` move · `Shift` run · `E` steal / open doors · `Q` chat · `C` sit · `Click`/`F` shoot · `V` switch 1st/3rd person · `Esc` pause.
 Both views capture the mouse (click the game once). Third person: mouse wheel zooms the camera. Look at a chair, bench, stool or log (it lights up green) and press `C` — your character walks over and sits.
 
+**Controls menu** (main menu and pause menu): every keyboard key can be changed (click a key, press the new one; clashes swap; **Default keys** restores them) and you can switch between **Keyboard & mouse** and **Touch screen**. The defaults are always set. Code: `src/game/keymap.js` (rebinding: the game still reads the default keys, a pressed key is translated first), `src/game/controls.js`, `src/ui/Controls.jsx`.
+
+**Phones and tablets:** a touch screen starts in Touch mode (it goes fullscreen and landscape after the first tap; hold the phone sideways). A joystick on the left walks (push it all the way out to run), swiping anywhere else looks around, a two-finger pinch zooms the third-person camera, and round buttons on the right do **Use** (hold to steal, doors, tasks) · **Shoot** · **Aim** · **Sit** · **Talk** · **Run** · camera **View** · **Pause**. Ghosts get Camera / Next / Up / Down. In *Controls → Touch screen* you pick the hand, button size and look speed, and **Edit layout** lets you drag every button where you like (Default layout resets). Code: `src/ui/TouchControls.jsx`.
+
+**Announcements:** a banner for everybody when a thief is shot or caught red-handed, or spotted stealing, with how many are still to go ("2 thieves to go", "That was the last thief!").
+
 ## Game modes
 
 * **Cast and weapons by map:** the **Office** keeps the modern characters and the police pistol; the **Whispering Forest** and the **Dungeon** use the medieval folk, with the **King** as the police carrying a **bow and arrow** (arrows fly to the target; first person shows the bow).

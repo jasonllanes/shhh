@@ -35,6 +35,7 @@ export const useStore = create((set, get) => ({
   muted: false,
   showHelp: false,
   showAbout: false,
+  showControls: false,                  // the Controls panel (keys, touch layout)
   swap: null,
   puzzle: null,                         // Sanity Mode: the task puzzle on screen { loot, name }
   setPuzzle: (puzzle) => set({ puzzle }),
@@ -55,6 +56,9 @@ export const useStore = create((set, get) => ({
   setMuted: (muted) => set({ muted }),
   setHelp: (showHelp) => set({ showHelp }),
   setAbout: (showAbout) => set({ showAbout }),
+  setShowControls: (showControls) => set({ showControls }),
+  announce: null,                       // the big banner for everybody: { id, title, sub, tone, icon }
+  setAnnounce: (a) => { set({ announce: a }); setTimeout(() => set((s) => (s.announce && s.announce.id === a.id ? { announce: null } : {})), 4200) },
   setSwap: (swap) => { set({ swap }); setTimeout(() => set((s) => (s.swap && s.swap.id === swap.id ? { swap: null } : {})), 2600) },
   pushToast: (t) => {
     set((s) => ({ toasts: [...s.toasts.slice(-3), t] }))

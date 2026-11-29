@@ -11,6 +11,8 @@ import { Result } from './ui/Result.jsx'
 import { MultiplayerMenu, RoomLobby } from './ui/multiplayer.jsx'
 import { FeedbackHost } from './ui/Feedback.jsx'
 import { Puzzle } from './ui/Puzzle.jsx'
+import { ControlsPanel } from './ui/Controls.jsx'
+import { getControls, enterTouchScreen } from './game/controls.js'
 import { Workshop, WorkshopEditor } from './ui/Workshop.jsx'
 import { inviteFromUrl } from './net/config.js'
 import { Bubbles, Round } from './ui/kit.jsx'
@@ -24,13 +26,14 @@ export default function App() {
   const progress = useStore((s) => s.loadProgress)
   const showHelp = useStore((s) => s.showHelp)
   const showAbout = useStore((s) => s.showAbout)
+  const showControls = useStore((s) => s.showControls)
   const muted = useStore((s) => s.muted)
   const activeMap = useStore((s) => s.activeMap)
   const mode = useStore((s) => s.settings.mode)
 
   // browsers only allow sound after a first click or key press: that one starts the music
   useEffect(() => {
-    const go = () => { unlockAudio(); startMusic() }
+    const go = () => { unlockAudio(); startMusic(); if (getControls() === 'touch') enterTouchScreen() }
     window.addEventListener('pointerdown', go, { once: true })
     window.addEventListener('keydown', go, { once: true })
     return () => { window.removeEventListener('pointerdown', go); window.removeEventListener('keydown', go) }
@@ -78,6 +81,8 @@ export default function App() {
       <FeedbackHost />
       {showHelp && <Help />}
       {showAbout && <About />}
+      {showControls && <ControlsPanel />}
+      <div className="rotate-note"><div className="paper tan">📱 Turn your phone sideways to play</div></div>
       {screen !== 'loading' && (
         <div className={`corner ${screen === 'playing' || screen === 'result' ? 'ingame' : ''}`}>
           <Round color="cream" icon={muted ? 'xRounded' : 'energy'} title={muted ? 'Unmute' : 'Mute'} onClick={() => { unlockAudio(); startMusic(); setMuted(!muted); st.setMuted(!muted) }} />
