@@ -298,6 +298,7 @@ kbd { display: inline-block; min-width: 1.6em; text-align: center; padding: 0.02
 .task.done { opacity: 0.62; } .task.done .txt b { text-decoration: line-through; }
 .task.done .pic { filter: grayscale(0.7); }
 .task.lost .txt b { text-decoration: line-through; color: var(--berry); } .task.lost { opacity: 0.8; }
+.task.ready .txt small { color: var(--berry); font-weight: 700; }
 .task.catch .pic img { filter: none; }
 .task-foot { margin-top: 0.3em; padding-top: 0.25em; border-top: 0.08em dashed rgba(138, 90, 60, 0.32); font-size: 0.7em; font-weight: 600; opacity: 0.8; text-align: center; }
 .pause-cam { width: 22em; padding: 0.2em 0.4em 0.4em; }
@@ -440,6 +441,12 @@ kbd { display: inline-block; min-width: 1.6em; text-align: center; padding: 0.02
 .seat .bot u { cursor: pointer; text-decoration: underline dotted; }
 .seat.you { background: #fff6bf; border-color: var(--sun); }
 .seat.free { border-style: dashed; }
+.seat.bot-seat { background: rgba(214, 224, 255, 0.6); }
+.seat .bot.open { opacity: 0.75; font-style: italic; }
+.seat-count { margin-left: auto; display: inline-flex; gap: 0.3em; }
+.seat-count button { font: inherit; font-weight: 700; font-size: 0.85em; border-radius: 1em; border: 0.12em solid var(--cocoa-2); background: var(--cream); color: var(--cocoa); cursor: pointer; padding: 0 0.6em; }
+.seat-count button:hover:not(:disabled) { background: #fff6bf; }
+.seat-count button:disabled { opacity: 0.4; cursor: default; }
 .seat .take, .seat .kick { font: inherit; font-weight: 700; font-size: 0.8em; border-radius: 1em; border: 0.12em solid var(--cocoa-2); background: var(--cream); color: var(--cocoa); cursor: pointer; padding: 0 0.6em; }
 .seat .take:hover, .seat .kick:hover { background: #fff6bf; }
 .seat .kick { padding: 0 0.4em; color: #b3243b; }

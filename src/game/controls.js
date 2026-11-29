@@ -53,6 +53,7 @@ export const TOUCH = [
   { id: 'aim', label: 'Aim', icon: '🔍', hint: 'Scope in', x: 92, y: 40, who: 'police', page: 'play' },
   { id: 'sit', label: 'Sit', icon: '🪑', hint: 'Sit / stand up', x: 77, y: 58, who: 'all', page: 'play' },
   { id: 'talk', label: 'Talk', icon: '💬', hint: 'Talk to a villager', x: 66, y: 80, who: 'thief', page: 'play' },
+  { id: 'carry', label: 'Carry', icon: '🧺', hint: 'Basket / broom', x: 66, y: 62, size: 'small', who: 'all', page: 'play' },
   { id: 'run', label: 'Run', icon: '💨', hint: 'Hold to run', x: 29, y: 86, who: 'all', page: 'play' },
   { id: 'view', label: 'View', icon: '🎥', hint: '1st / 3rd person', x: 66, y: 9, size: 'small', who: 'all', page: 'play' },
   { id: 'pause', label: 'Pause', icon: '⏸', hint: 'Pause menu', x: 73, y: 9, size: 'small', who: 'all', page: 'play' },

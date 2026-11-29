@@ -49,7 +49,7 @@ Both views capture the mouse (click the game once). Third person: mouse wheel zo
 
 * **Steal Mode** – thieves vs police (as described above).
 * **Serial Killer Mode** – no police; everybody is a villager-lookalike racing to steal *and* hunting each other. Shoot a rival to eliminate them; shoot a villager and you are slowed down for 5 s. First to steal enough, or the last one standing, wins.
-* **Sanity Mode** – the thieves are *ghosts* doing tasks (maths / sequence / ordering puzzles, press **E** at a task) instead of stealing; the police is a *citizen*. The citizen's sanity rises slowly and jumps when they shoot a villager; at 100 it is **ghost time** (20 s, ghosts glow) and the ghosts can kill the citizen. Citizen wins by catching the ghosts or surviving until time is up.
+* **Sanity Mode** – the police is a *citizen* with **no weapon**: they do the tasks (maths / sequence / ordering puzzles, press **E** at a task; a done task turns green) and win when every task is finished. The thieves are *ghosts* and never do tasks: they hold **E** at a finished task to *spoil* it, so the citizen has to go back and redo it. Ghost bodies blink and glow **red** in the citizen's view. The citizen's sanity rises with time (finished tasks calm it, spoiled ones rattle it); at 100 it is **ghost time** (20 s) and the ghosts can kill the citizen. Ghosts win by killing the citizen or when time runs out.
 * **Serial Killer knife:** you stab people next to you (3 stabs to take someone out, silent, no marker), so a rival has to be close; stabbing a villager slows you down.
 * **Team list:** the HUD names your fellow thieves / fellow police.
 * **Talking:** look at a villager (blue ring) and press **Q** to walk over and chat; hold **Q** to gesture.
@@ -143,3 +143,7 @@ The `.blend` characters and `.fbx` motions are converted with Blender's Python m
 * Dungeon pieces: *KayKit Dungeon Pack 1.1* by Kay Lousberg — **CC0**.
 * UI: *Vector UI Pack* by Duplo (dobo_ui).
 * Music: *Waking the Devil* by Alexander Ehlers (check the licence/credit he asks for); *blossom* and *regrowth (wip)* (`Assets/Music`) and the UI sound effects (`Assets/Sound/UI`) — add the composer / sound-pack credit here if its licence asks for one.
+
+* **Carry a basket or a broom** – press **R** (rebindable; a *Carry* button on touch screens) to carry a basket, then a broom, then nothing. Other players see it, and it makes you look like one of the busy villagers (the police bots get a little less suspicious).
+* **Shots turn heads** – when a shot goes off near you, your character and camera swing round to look at the shooter, like the villagers do (move the mouse or touch the screen to take the view back).
+* **Seats in rooms** – each team has **+ Seat / −** buttons. Empty seats stay *open for players* — they are no longer filled with bots. The host can tap **+ Bot** on a seat to give it to a bot; seats nobody takes are left out of the round, and the round needs someone (player or bot) on each side.

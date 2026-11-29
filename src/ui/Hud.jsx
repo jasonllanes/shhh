@@ -18,8 +18,8 @@ const ROLE = {
 }
 
 const SANITY_ROLE = {
-  thief: { name: 'Ghost', icon: 'key', card: 'card_pink', goal: 'Do the tasks without being found. When the citizen’s sanity is full it is ghost time — strike!' },
-  police: { name: 'Citizen', icon: 'armor', card: 'card_blue', goal: 'Find the ghosts among the villagers. Wrong shots drive you mad — and when your sanity is full, the ghosts can kill you. Survive!' },
+  thief: { name: 'Ghost', icon: 'key', card: 'card_pink', goal: 'The citizen is busy with tasks. Haunt every finished one (hold E) so they have to go back and redo it — and when the citizen’s sanity is full it is ghost time: strike!' },
+  police: { name: 'Citizen', icon: 'armor', card: 'card_blue', goal: 'Finish every task before time runs out. The ghosts (glowing red) spoil finished tasks — and when your sanity is full it is ghost time and they can kill you. Keep away from them!' },
 }
 const KILLER_ROLE = { name: 'Player', icon: 'sword', card: 'card_pink', goal: 'Everybody races to steal — and everybody is hunting everybody. Shoot a rival to eliminate them, but shoot a villager and you are slowed down!' }
 const roleInfo = (hud) => (hud.mode === 'killer' ? KILLER_ROLE : hud.mode === 'sanity' ? SANITY_ROLE[hud.role] : ROLE[hud.role])
@@ -29,8 +29,8 @@ const guideRows = (thief, view, hud, aimMode) => {
   return [
     [`${k('forward')}${k('left')}${k('back')}${k('right')}`, 'Move'], [k('run'), 'Run'], ['Esc', 'Pause'], ['Alt', 'Free mouse'],
     ...(hud.mode === 'killer' ? [[`Click / ${k('fire')}`, 'Stab (get close)']] : hud.canKill ? [['R-click', aimMode === 'hold' ? 'Hold to aim' : 'Aim (tap)'], ['Click', 'Shoot']] : []),
-    ...(thief ? [[hud.mode === 'sanity' ? k('use') : `Hold ${k('use')}`, hud.mode === 'sanity' ? 'Do a task' : 'Steal']] : []),
-    [k('use'), 'Open doors'], ...(thief ? [[k('talk'), 'Talk to a villager']] : []), [k('sit'), 'Sit down'],
+    ...(hud.mode === 'sanity' ? [[thief ? `Hold ${k('use')}` : k('use'), thief ? 'Spoil a finished task' : 'Do a task']] : thief ? [[`Hold ${k('use')}`, 'Steal']] : []),
+    [k('use'), 'Open doors'], ...(thief ? [[k('talk'), 'Talk to a villager']] : []), [k('sit'), 'Sit down'], [k('carry'), 'Carry a basket / broom'],
     ...(view === 'tps' ? [['Wheel', 'Camera zoom']] : []), [k('view'), view === 'fps' ? '3rd person' : '1st person'],
   ]
 }
@@ -126,7 +126,7 @@ export function Hud() {
         <div className="hud-left">
           <div className="paper tan badge-card">
             <Icon name={r.icon} />
-            <div><div className="r">{r.name}</div><div className="o">{hud.mode === 'killer' ? 'Out-steal & outlast' : hud.mode === 'sanity' ? (thief ? 'Do the tasks' : 'Find the ghosts') : thief ? 'Steal the treasure' : 'Catch the thief'}</div></div>
+            <div><div className="r">{r.name}</div><div className="o">{hud.mode === 'killer' ? 'Out-steal & outlast' : hud.mode === 'sanity' ? (thief ? 'Spoil the tasks' : 'Finish the tasks') : thief ? 'Steal the treasure' : 'Catch the thief'}</div></div>
           </div>
           {thief && hud.mode !== 'killer' && (
             <div className="heat">
@@ -140,11 +140,11 @@ export function Hud() {
           <div className="tasks paper">
             <div className="tasks-h">
               <Icon name="mail" />
-              <b>{thief ? 'Your tasks' : 'Mission'}</b>
+              <b>{hud.mode === 'sanity' ? 'Tasks' : thief ? 'Your tasks' : 'Mission'}</b>
               <span className="count">{doneCount}/{tasks.length}</span>
             </div>
             <Bar value={tasks.length ? doneCount / tasks.length : 0} color={thief ? 'pink' : 'cyan'} style={{ marginBottom: '0.35em' }} />
-            {!thief && (
+            {!thief && hud.mode !== 'sanity' && (
               <div className={`task catch ${hud.thievesFree === 0 ? 'done' : ''}`}>
                 <span className="chk">{hud.thievesFree === 0 ? <Icon name="tickV2" /> : <i />}</span>
                 <span className="pic"><Icon name="sword" /></span>
@@ -152,13 +152,13 @@ export function Hud() {
               </div>
             )}
             {tasks.map((t) => (
-              <div key={t.id} className={`task ${t.taken ? (thief ? 'done' : 'lost') : ''}`}>
-                <span className="chk">{t.taken ? <Icon name={thief ? 'tickV2' : 'xRounded'} /> : <i />}</span>
+              <div key={t.id} className={`task ${t.taken ? (thief && hud.mode !== 'sanity' || hud.mode === 'sanity' && !thief ? 'done' : hud.mode === 'sanity' ? 'ready' : 'lost') : ''}`}>
+                <span className="chk">{t.taken ? <Icon name={thief && hud.mode !== 'sanity' || hud.mode === 'sanity' && !thief ? 'tickV2' : hud.mode === 'sanity' ? 'warningCircle' : 'xRounded'} /> : <i />}</span>
                 <span className="pic"><Icon name={lootIcons[t.kind] || 'coin'} /></span>
-                <span className="txt"><b>{thief ? (hud.mode === 'sanity' ? 'Task' : 'Steal') : 'Guard'}: {t.name}</b><small>{t.taken ? (thief ? 'Got it!' : 'Stolen!') : t.zone}</small></span>
+                <span className="txt"><b>{hud.mode === 'sanity' ? (thief ? 'Haunt' : 'Task') : thief ? 'Steal' : 'Guard'}: {t.name}</b><small>{hud.mode === 'sanity' ? (thief ? (t.taken ? 'Finished — spoil it!' : 'Not done yet') : (t.taken ? 'Done!' : t.zone)) : t.taken ? (thief ? 'Got it!' : 'Stolen!') : t.zone}</small></span>
               </div>
             ))}
-            {thief && <div className="task-foot">Never steal where an officer can see you!</div>}
+            {thief && <div className="task-foot">{hud.mode === 'sanity' ? 'Spoil finished tasks so the citizen must redo them!' : 'Never steal where an officer can see you!'}</div>}
           </div>
         </div>
 

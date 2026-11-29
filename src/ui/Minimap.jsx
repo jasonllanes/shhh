@@ -69,15 +69,17 @@ export function Minimap() {
       }
       // treasure
       for (const l of sim.loot) {
-        if (l.taken || (h.kind === 'police' && sim.status !== 'ended')) continue
+        const task = sim.mode === 'sanity'                        // Sanity Mode: tasks show for everybody (yellow = to do, green = done)
+        if (!task && (l.taken || (h.kind === 'police' && sim.status !== 'ended'))) continue
         ctx.save(); ctx.translate(l.x, l.z); ctx.rotate(Math.PI / 4)
-        ctx.fillStyle = '#ffd23f'; ctx.strokeStyle = '#7a4a00'; ctx.lineWidth = 0.35
+        ctx.fillStyle = task && l.taken ? '#5fe08a' : '#ffd23f'; ctx.strokeStyle = task && l.taken ? '#1c6b3a' : '#7a4a00'; ctx.lineWidth = 0.35
         ctx.fillRect(-1, -1, 2, 2); ctx.strokeRect(-1, -1, 2, 2); ctx.restore()
       }
       // teammates / spotted thieves
       for (const a of sim.agents) {
         if (a === h || a.hidden || !a.alive) continue
-        if (a.kind === h.kind && a.kind !== 'npc' && !a.caught && sim.mode !== 'killer') dot(ctx, a, a.kind === 'thief' ? '#ff6fa5' : '#5fa8ff', 1.2)
+        if (sim.mode === 'sanity' && a.kind === 'thief' && h.kind === 'police') dot(ctx, a, '#ff2d2d', 1.6)
+        else if (a.kind === h.kind && a.kind !== 'npc' && !a.caught && sim.mode !== 'killer') dot(ctx, a, a.kind === 'thief' ? '#ff6fa5' : '#5fa8ff', 1.2)
         else if (a.spotted > 0 && h.kind === 'police') dot(ctx, a, '#ff3355', 1.6)
         else if (a.kind === 'police' && h.kind === 'thief') dot(ctx, a, '#ff2d2d', 1.5)
       }

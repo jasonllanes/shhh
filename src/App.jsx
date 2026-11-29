@@ -55,6 +55,8 @@ export default function App() {
       if (auto) {
         if (q.get('map')) st.setSettings({ map: q.get('map') })
         if (q.get('view')) st.setSettings({ view: q.get('view') })
+        if (q.get('mode')) st.setSettings({ mode: q.get('mode') })
+        if (q.get('loot')) st.setSettings({ loot: +q.get('loot') })
         st.setSettings({ role: auto, npcs: +(q.get('npcs') || 40), police: +(q.get('police') || 1), thieves: +(q.get('thieves') || 1) })
         st.start()
       }

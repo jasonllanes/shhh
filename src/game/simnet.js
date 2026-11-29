@@ -13,7 +13,7 @@ import { sfx } from './sfx.js'
 import { consume, input } from './input.js'
 
 export const POSES = ['', 'chat', 'browse', 'sit', 'desk', 'hoe', 'chop', 'draw', 'sweep', 'fish', 'read']
-const F = { steal: 1, emote: 2, sit: 4, run: 8, aim: 16, hide: 32 }
+const F = { steal: 1, emote: 2, sit: 4, run: 8, aim: 16, hide: 32, basket: 64, broom: 128 }
 const r2 = (v) => Math.round(v * 100) / 100
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
 const turn = (cur, target, step) => cur + Math.max(-step, Math.min(step, wrap(target - cur)))
@@ -57,6 +57,7 @@ export const netMethods = {
     if (a.sprinting) f |= F.run
     if (a.actor.target.aim > 0.5 || (a === this.me && this.shotRecent > 0)) f |= F.aim
     if (a.hidden) f |= F.hide
+    if (a.pc === 'basket') f |= F.basket; else if (a.pc === 'broom') f |= F.broom
     return f
   },
   netPose(a) { return a.st === 'work' && a.post ? Math.max(0, POSES.indexOf(a.post.kind)) : 0 },
@@ -156,6 +157,7 @@ export const netMethods = {
   netApply(a, f, pose, sh) {
     const act = a.actor, t = act.target
     a.stealing = !!(f & F.steal); a.emoting = !!(f & F.emote); a.sprinting = !!(f & F.run)
+    if (a.net === 'human') a.pc = f & F.basket ? 'basket' : f & F.broom ? 'broom' : ''
     if (a.net === 'human') { const sit = !!(f & F.sit); a.sitting = sit; t.sit = sit ? 1 : 0; if (sit) act.seatH = sh || 0.3 }
     t.steal = a.stealing ? 1 : 0
     if (a.stealing) act.ov.stealDir.set(Math.sin(a.yaw), 0, Math.cos(a.yaw))
@@ -203,7 +205,7 @@ export const netMethods = {
     if (!a || a.owner !== from || !a.alive || a.caught || this.status !== 'playing') return
     if (m.k === 'steal') {
       const l = this.loot[m.l]
-      if (l && a.kind === 'thief') this.completeSteal(a, l)
+      if (l && (a.kind === 'thief' || this.mode === 'sanity')) this.completeSteal(a, l)       // (Sanity Mode: the citizen finishes tasks)
     } else if (m.k === 'stab' && this.mode === 'killer') {
       const t = this.seats[m.tgt - 1]
       if (t && Math.hypot(t.x - a.x, t.z - a.z) < 3.6) this.damage(t, 34, a)

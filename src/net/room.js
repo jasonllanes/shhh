@@ -13,13 +13,13 @@ import { getBackend, normCode, NetError } from './backend.js'
 import { clean as cleanCustom } from '../game/customMap.js'
 
 // ------------------------------------------------------------------ settings --
-export const ROOM_DEFAULTS = { mode: 'steal', roles: 'choose', map: 'forest', thieves: 1, police: 1, npcs: 40, loot: 5, minutes: 6, alerts: true, instant: true }
+export const ROOM_DEFAULTS = { mode: 'steal', roles: 'choose', map: 'forest', thieves: 1, police: 1, npcs: 40, loot: 5, minutes: 6, alerts: true, instant: true, bots: [] }
 const MAPS = ['forest', 'office', 'dungeon']
 const clampInt = (v, lo, hi, d) => (Number.isFinite(+v) ? Math.max(lo, Math.min(hi, Math.round(+v))) : d)
 export function normalizeSettings(s = {}) {
   const d = ROOM_DEFAULTS
   const mode = ['steal', 'killer', 'sanity'].includes(s.mode) ? s.mode : d.mode
-  return {
+  const out = {
     mode,
     roles: s.roles === 'random' ? 'random' : 'choose',            // players pick their seats, or the roles are drawn when the host starts
     map: MAPS.includes(s.map) ? s.map : d.map,
@@ -32,6 +32,10 @@ export function normalizeSettings(s = {}) {
     alerts: s.alerts !== false,
     instant: s.instant !== false,
   }
+  // seats the host chose to give to a bot (every other empty seat stays open for a player and is simply dropped if nobody takes it)
+  const valid = new Set(slotIds(out))
+  out.bots = [...new Set(Array.isArray(s.bots) ? s.bots : [])].filter((x) => valid.has(x))
+  return out
 }
 // seats players can pick, in the order new players are given them (thief, police, thief, police, ...)
 export function slotIds(s) {
@@ -173,7 +177,11 @@ export class RoomNet {
   }
   emit(evt, ...args) { for (const fn of [...(this.h.get(evt) || [])]) { try { fn(...args) } catch (e) { console.error(e) } } }
 
-  capacity() { return this.settings.thieves + this.settings.police }
+  // how many players the room takes: every seat that no bot holds (with random roles, the bots are whoever nobody drew)
+  capacity() {
+    const n = this.settings.thieves + this.settings.police
+    return this.settings.roles === 'random' ? n : n - this.settings.bots.length
+  }
   snapshot() {
     return {
       code: this.code, isHost: this.isHost, hostId: this.hostId, meId: this.me.id, status: this.status, settings: this.settings,
@@ -189,7 +197,7 @@ export class RoomNet {
   // ---- creating / joining ----
   async create(settings) {
     const s = normalizeSettings(settings)
-    const made = await this.backend.createRoom({ hostId: this.me.id, hostName: this.me.name, settings: s, capacity: s.thieves + s.police })
+    const made = await this.backend.createRoom({ hostId: this.me.id, hostName: this.me.name, settings: s, capacity: s.roles === 'random' ? s.thieves + s.police : s.thieves + s.police - s.bots.length })
     this.code = made.code; this.secret = made.secret
     this.isHost = true; this.hostId = this.me.id; this.settings = s; this.status = 'lobby'
     this.members.set(this.me.id, { id: this.me.id, name: this.me.name, slot: 'T0', at: Date.now() })
@@ -327,7 +335,8 @@ export class RoomNet {
   _memberList() { return [...this.members.values()].map((m) => ({ id: m.id, name: m.name, slot: m.slot })) }
   _freeSlot() {
     const taken = new Set([...this.members.values()].map((m) => m.slot))
-    return slotIds(this.settings).find((s) => !taken.has(s)) || null
+    const bots = new Set(this.settings.bots)
+    return slotIds(this.settings).find((s) => !taken.has(s) && !bots.has(s)) || null
   }
   _pushRoster() {
     this.bcast({ t: 'roster', hostId: this.hostId, members: this._memberList(), settings: this.settings, status: this.status })
@@ -362,7 +371,18 @@ export class RoomNet {
     this.settings = normalizeSettings({ ...this.settings, ...patch })
     const valid = new Set(slotIds(this.settings))
     for (const m of this.members.values()) if (m.slot && !valid.has(m.slot)) m.slot = null       // that seat no longer exists
+    const held = new Set([...this.members.values()].map((m) => m.slot))
+    this.settings.bots = this.settings.bots.filter((x) => !held.has(x))                          // a seat with a player in it is not a bot's
     for (const m of this.members.values()) if (!m.slot) m.slot = this._freeSlot()
+    this._pushRoster()
+  }
+  // the host gives an open seat to a bot (or takes it back)
+  setBot(slot, on) {
+    if (!this.isHost || this.status === 'playing' || this.settings.roles === 'random' || !slotIds(this.settings).includes(slot)) return
+    if ([...this.members.values()].some((m) => m.slot === slot)) return
+    const bots = new Set(this.settings.bots)
+    if (on) bots.add(slot); else bots.delete(slot)
+    this.settings = { ...this.settings, bots: [...bots] }
     this._pushRoster()
   }
   pickSlot(slot) {
@@ -374,6 +394,7 @@ export class RoomNet {
     if (!m || this.status === 'playing' || this.settings.roles === 'random' || !slotIds(this.settings).includes(slot)) return
     if ([...this.members.values()].some((o) => o.id !== id && o.slot === slot)) return
     m.slot = slot
+    this.settings = { ...this.settings, bots: this.settings.bots.filter((x) => x !== slot) }     // sitting in a bot's seat takes it over
     this._pushRoster()
   }
   // the host moves a player to the first free seat of a team ('thief' | 'police')
@@ -384,6 +405,7 @@ export class RoomNet {
     const slot = slotIds(this.settings).find((x) => slotKind(x) === kind && !taken.has(x))
     if (!slot) return
     m.slot = slot
+    this.settings = { ...this.settings, bots: this.settings.bots.filter((x) => x !== slot) }
     this._pushRoster()
   }
   kick(id) {
@@ -394,17 +416,29 @@ export class RoomNet {
   // returns an error message, or null when the round was started
   startRound() {
     if (!this.isHost || this.status === 'playing') return 'Only the host can start.'
-    const random = this.settings.roles === 'random'
-    const order = seatOrder(this.settings)
+    const st = this.settings
+    const random = st.roles === 'random'
+    const order = seatOrder(st)
     if (random && this.members.size > order.length) return 'There are more players than seats. Add some in the settings.'
-    if (!random && [...this.members.values()].some((m) => !m.slot)) return 'Everyone needs a seat first. Raise the number of thieves or police.'
+    if (!random && [...this.members.values()].some((m) => !m.slot)) return 'Everyone needs a seat first. Add more thief or police seats.'
     let bySlot = new Map([...this.members.values()].map((m) => [m.slot, m]))
-    if (random) {                                              // draw the roles: every player gets a random seat
+    let kept = order
+    if (random) {                                              // draw the roles: every player gets a random seat (nobody drew it: a bot plays it)
       const slots = [...order].sort(() => Math.random() - 0.5)
       bySlot = new Map([...this.members.values()].map((m, i) => [slots[i], m]))
+    } else {                                                   // seats nobody sat in and no bot was given are dropped: they are not played at all
+      const bots = new Set(st.bots)
+      kept = order.filter((x) => bySlot.has(x) || bots.has(x))
+      const t = kept.filter((x) => slotKind(x) === 'thief').length, p = kept.length - t
+      if (st.mode === 'killer') { if (kept.length < 2) return 'A race needs at least two players. Wait for friends, or give an open seat to a bot.' }
+      else if (!t) return `Nobody is on the ${st.mode === 'sanity' ? 'ghost' : 'thief'} side yet. Wait for a player, or give an open seat to a bot.`
+      else if (!p) return `Nobody is on the ${st.mode === 'sanity' ? 'citizen' : 'police'} side yet. Wait for a player, or give an open seat to a bot.`
     }
-    const seats = order.map((slot, i) => ({ sid: i + 1, slot, kind: slotKind(slot), owner: bySlot.get(slot)?.id || null, name: bySlot.get(slot)?.name || null }))
-    const msg = { t: 'start', round: ++this.round, seed: Math.floor(Math.random() * 2147483647), settings: this.settings, seats, host: this.me.id }
+    // the round is played with exactly the seats that are taken (police first, then thieves: a character's id is its place in that list)
+    const play = { ...st, thieves: kept.filter((x) => slotKind(x) === 'thief').length, police: kept.filter((x) => slotKind(x) === 'police').length, bots: [] }
+    const keptP = kept.filter((x) => slotKind(x) === 'police'), keptT = kept.filter((x) => slotKind(x) === 'thief')
+    const seats = [...keptP, ...keptT].map((slot, i) => ({ sid: i + 1, slot, kind: slotKind(slot), owner: bySlot.get(slot)?.id || null, name: bySlot.get(slot)?.name || null }))
+    const msg = { t: 'start', round: ++this.round, seed: Math.floor(Math.random() * 2147483647), settings: play, seats, host: this.me.id }
     this.status = 'playing'; this.gameOn = true
     this._pushRoster()
     this.bcast(msg)

@@ -8,6 +8,17 @@ import { sfx, unlockAudio, startMusic } from '../game/sfx.js'
 import { requestLock, input } from '../game/input.js'
 import { useWorkshop, mapCards } from '../game/workshop.js'
 
+// + / - next to a team: add an open seat, or remove the last one while nobody sits in it
+function SeatCount({ n, min, max, last, snap, onSet }) {
+  const lastTaken = snap.members.some((m) => m.slot === last)
+  return (
+    <span className="seat-count">
+      <button disabled={n <= min || lastTaken} onClick={() => onSet(n - 1)} title="Remove the last seat (when empty)">−</button>
+      <button disabled={n >= max} onClick={() => onSet(n + 1)} title="Add an open seat">+ Seat</button>
+    </span>
+  )
+}
+
 const pretty = (c) => (c && c.length > 3 ? `${c.slice(0, 3)}-${c.slice(3)}` : c || '')
 const stopKeys = (e) => e.stopPropagation()
 
@@ -70,13 +81,14 @@ function CopyBtn({ text, label, color = 'cream' }) {
   return <Btn color={color} size="small" onClick={copy}>{done ? 'Copied!' : label}</Btn>
 }
 
-function Seat({ slot, snap, onPick, onKick, onTeam, locked }) {
+function Seat({ slot, snap, onPick, onKick, onTeam, onBot, locked }) {
   const occ = snap.members.find((m) => m.slot === slot)
+  const bot = !occ && snap.settings.bots.includes(slot)
   const kind = slotKind(slot)
   const idx = Number(slot.slice(1)) + 1
   const mine = snap.members.find((m) => m.you)?.slot === slot
   return (
-    <div className={`seat ${kind} ${occ ? 'taken' : 'free'} ${mine ? 'you' : ''}`}>
+    <div className={`seat ${kind} ${occ ? 'taken' : bot ? 'bot-seat' : 'free'} ${mine ? 'you' : ''}`}>
       <span className="dot" />
       <div className="who">
         {occ ? (
@@ -84,9 +96,10 @@ function Seat({ slot, snap, onPick, onKick, onTeam, locked }) {
             <b>{occ.name}</b>{occ.you && <em>you</em>}{occ.host && <em className="h">host</em>}
             {!occ.you && <span className={`link ${occ.link}`} title="How you are connected to this player">{LINK[occ.link]}</span>}
           </>
-        ) : <span className="bot">Bot{!locked && <> · <u onClick={() => onPick(slot)}>take this seat</u></>}</span>}
+        ) : bot ? <span className="bot">Bot plays this seat</span> : <span className="bot open">Open seat</span>}
       </div>
       {!occ && !locked && <button className="take" onClick={() => onPick(slot)} title="Sit here">Sit</button>}
+      {!occ && snap.isHost && onBot && <button className="take" onClick={() => onBot(slot, !bot)} title={bot ? 'Free this seat for a player' : 'Let a bot play this seat'}>{bot ? 'Free' : '+ Bot'}</button>}
       {occ && snap.isHost && !occ.you && onTeam && <button className="take" onClick={() => onTeam(occ.id, kind === 'thief' ? 'police' : 'thief')} title="Move to the other team">⇄</button>}
       {occ && snap.isHost && !occ.you && <button className="kick" onClick={() => onKick(occ.id)} title="Remove from the room">✕</button>}
     </div>
@@ -147,12 +160,12 @@ export function RoomLobby() {
                 </div>
               ) : (
                 <div className="seats">
-                  <div className="team"><div className="team-h thief"><Icon name="key" /> {killer ? 'Players' : s.mode === 'sanity' ? 'Ghosts' : 'Thieves'}</div>{thieves.map((sl) => <Seat key={sl} slot={sl} snap={snap} onPick={pick} onKick={(id) => room.kick(id)} onTeam={killer ? null : (id, k) => room.assignTeam(id, k)} />)}</div>
-                  {!killer && <div className="team"><div className="team-h police"><Icon name="armor" /> {s.mode === 'sanity' ? 'Citizens' : 'Police'}</div>{police.map((sl) => <Seat key={sl} slot={sl} snap={snap} onPick={pick} onKick={(id) => room.kick(id)} onTeam={(id, k) => room.assignTeam(id, k)} />)}</div>}
+                  <div className="team"><div className="team-h thief"><Icon name="key" /> {killer ? 'Players' : s.mode === 'sanity' ? 'Ghosts' : 'Thieves'}{host && <SeatCount n={s.thieves} min={killer ? 2 : 1} max={8} last={thieves[thieves.length - 1]} snap={snap} onSet={(v) => set({ thieves: v })} />}</div>{thieves.map((sl) => <Seat key={sl} slot={sl} snap={snap} onPick={pick} onKick={(id) => room.kick(id)} onBot={host ? (x, on) => room.setBot(x, on) : null} onTeam={killer ? null : (id, k) => room.assignTeam(id, k)} />)}</div>
+                  {!killer && <div className="team"><div className="team-h police"><Icon name="armor" /> {s.mode === 'sanity' ? 'Citizens' : 'Police'}{host && <SeatCount n={s.police} min={1} max={4} last={police[police.length - 1]} snap={snap} onSet={(v) => set({ police: v })} />}</div>{police.map((sl) => <Seat key={sl} slot={sl} snap={snap} onPick={pick} onKick={(id) => room.kick(id)} onBot={host ? (x, on) => room.setBot(x, on) : null} onTeam={(id, k) => room.assignTeam(id, k)} />)}</div>}
                 </div>
               )}
-              {unseated.length > 0 && <div className="mp-warn">{unseated.map((m) => m.name).join(', ')} {unseated.length > 1 ? 'have' : 'has'} no seat. {host ? 'Add thieves or police on the right.' : 'The host needs to add seats.'}</div>}
-              <div className="invite-hint">Empty seats are played by clever bots.</div>
+              {unseated.length > 0 && <div className="mp-warn">{unseated.map((m) => m.name).join(', ')} {unseated.length > 1 ? 'have' : 'has'} no seat. {host ? 'Add seats with + Seat.' : 'The host needs to add seats.'}</div>}
+              <div className="invite-hint">{random ? 'Seats nobody draws are played by clever bots.' : <>Open seats wait for a player who joins — they are <b>not</b> filled with bots. Tap <b>+ Bot</b> on a seat to give it to a bot; seats that stay open are left out of the round.</>}</div>
 
               <h3 className="col-h" style={{ marginTop: 'auto' }}><Icon name="options" /> Your camera</h3>
               <div className="map-grid">
@@ -190,11 +203,11 @@ export function RoomLobby() {
                 ))}
               </div>
               <h3 className="col-h" style={{ marginTop: '0.9em' }}><Icon name="options" /> Rules</h3>
-              <Setting icon="key" name={killer ? 'Players' : s.mode === 'sanity' ? 'Ghosts' : 'Thieves'} desc={killer ? 'People + bots in the race' : 'Seats (empty ones are bots)'}><Stepper locked={lock} value={s.thieves} min={killer ? 2 : 1} max={8} onChange={(v) => set({ thieves: v })} /></Setting>
-              {!killer && <Setting icon="armor" name={s.mode === 'sanity' ? 'Citizens' : 'Police'} desc="Seats (empty ones are bots)"><Stepper locked={lock} value={s.police} min={1} max={4} onChange={(v) => set({ police: v })} /></Setting>}
+              <Setting icon="key" name={killer ? 'Players' : s.mode === 'sanity' ? 'Ghosts' : 'Thieves'} desc={killer ? 'Seats in the race' : 'Open seats for players'}><Stepper locked={lock} value={s.thieves} min={killer ? 2 : 1} max={8} onChange={(v) => set({ thieves: v })} /></Setting>
+              {!killer && <Setting icon="armor" name={s.mode === 'sanity' ? 'Citizens' : 'Police'} desc="Open seats for players"><Stepper locked={lock} value={s.police} min={1} max={4} onChange={(v) => set({ police: v })} /></Setting>}
               <Setting icon="mail" name="Random roles" desc={random ? 'Drawn when the host starts' : 'Everyone picks a seat'}><Toggle disabled={lock} value={random} onChange={(v) => set({ roles: v ? 'random' : 'choose' })} /></Setting>
               <Setting icon="shop" name="Villagers" desc="Busy folks doing chores"><Stepper locked={lock} value={s.npcs} min={10} max={80} step={5} onChange={(v) => set({ npcs: v })} /></Setting>
-              <Setting icon="chestRuby" name="Treasures" desc="Items the thieves must take"><Stepper locked={lock} value={s.loot} min={3} max={10} onChange={(v) => set({ loot: v })} /></Setting>
+              <Setting icon="chestRuby" name={s.mode === 'sanity' ? 'Tasks' : 'Treasures'} desc={s.mode === 'sanity' ? 'Jobs the citizen must finish' : 'Items the thieves must take'}><Stepper locked={lock} value={s.loot} min={3} max={10} onChange={(v) => set({ loot: v })} /></Setting>
               <Setting icon="timer" name="Round time" desc="Police win at time-out"><Stepper locked={lock} value={s.minutes} min={3} max={12} onChange={(v) => set({ minutes: v })} suffix="m" /></Setting>
               <Setting icon="warningCircle" name="Theft alerts" desc="Police get a ping on thefts"><Toggle disabled={lock} value={s.alerts} onChange={(v) => set({ alerts: v })} /></Setting>
               <Setting icon="sword" name="Caught red-handed" desc="Seen stealing = game over"><Toggle disabled={lock} value={s.instant} onChange={(v) => set({ instant: v })} /></Setting>

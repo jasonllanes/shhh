@@ -90,7 +90,7 @@ export const MODES = [
 export const MODE_INFO = {
   steal: 'Thieves steal the treasure, the police find them. Seen stealing or shot = out. Shoot a villager and the officer is out.',
   killer: 'No police: everybody is a villager-lookalike racing to steal — and hunting each other. Shoot a rival to eliminate them; shoot a villager and you are slowed down for a few seconds. First to steal enough, or the last one standing, wins.',
-  sanity: 'The thieves are ghosts doing tasks (maths, puzzles) instead of stealing; the police is a normal citizen. Wrong shots and time raise the citizen’s sanity — when it is full, it is ghost time and the ghosts can kill the citizen. Survive until the clock runs out!',
+  sanity: 'The police is a citizen with no weapon, who has to finish every task (maths, puzzles) before time runs out. The thieves are ghosts, glowing red to the citizen: they spoil finished tasks so the citizen must go back and redo them. When the citizen’s sanity is full it is ghost time — the ghosts can kill the citizen!',
 }
 
 export const MAPS = [
@@ -267,7 +267,7 @@ export function Help() {
             <h3><Icon name="mail" /> Playing online</h3>
             <ul>
               <li><b>Multiplayer → Create Room</b> gives you an <b>invitation id</b>; friends choose <b>Join Room</b> and type it in.</li>
-              <li>Only the host changes the Room Settings — everyone else sees them. Pick a seat; empty seats are played by bots.</li>
+              <li>Only the host changes the Room Settings — everyone else sees them. Pick a seat. Empty seats wait for a player (the host can give one to a bot); seats nobody takes are left out of the round.</li>
               <li>Caught, or shot a villager? You watch a teammate (<kbd>Tab</kbd> switches) until the round ends.</li>
             </ul>
           </div>
