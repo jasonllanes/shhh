@@ -11,7 +11,7 @@ import { Result } from './ui/Result.jsx'
 import { MultiplayerMenu, RoomLobby } from './ui/multiplayer.jsx'
 import { FeedbackHost } from './ui/Feedback.jsx'
 import { Puzzle } from './ui/Puzzle.jsx'
-import { Workshop } from './ui/Workshop.jsx'
+import { Workshop, WorkshopEditor } from './ui/Workshop.jsx'
 import { inviteFromUrl } from './net/config.js'
 import { Bubbles, Round } from './ui/kit.jsx'
 import { setMuted, unlockAudio, startMusic, setMusicTrack } from './game/sfx.js'
@@ -26,6 +26,7 @@ export default function App() {
   const showAbout = useStore((s) => s.showAbout)
   const muted = useStore((s) => s.muted)
   const activeMap = useStore((s) => s.activeMap)
+  const mode = useStore((s) => s.settings.mode)
 
   // browsers only allow sound after a first click or key press: that one starts the music
   useEffect(() => {
@@ -34,7 +35,7 @@ export default function App() {
     window.addEventListener('keydown', go, { once: true })
     return () => { window.removeEventListener('pointerdown', go); window.removeEventListener('keydown', go) }
   }, [])
-  useEffect(() => { setMusicTrack(screen === 'playing' || screen === 'result' ? MAP_MUSIC[activeMap] || 'blossom' : 'blossom') }, [screen, activeMap])
+  useEffect(() => { setMusicTrack(screen === 'playing' || screen === 'result' ? (mode === 'sanity' ? 'devil' : MAP_MUSIC[activeMap] || 'blossom') : 'blossom') }, [screen, activeMap, mode])
 
   useEffect(() => {
     let alive = true
@@ -70,6 +71,7 @@ export default function App() {
       {screen === 'mp' && <MultiplayerMenu />}
       {screen === 'room' && <RoomLobby />}
       {screen === 'workshop' && <Workshop />}
+      {screen === 'workshopMap' && <WorkshopEditor />}
       {(screen === 'playing' || screen === 'result') && <Hud />}
       {screen === 'result' && <Result />}
       {screen === 'playing' && <Puzzle />}

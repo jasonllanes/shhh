@@ -5,7 +5,7 @@
 //  · Gunshots, doors and anything whose file is missing fall back to small synthesized tones, so nothing is ever silent by accident.
 // Browsers only allow sound after the first click/key press, so everything is created lazily from unlockAudio().
 const BASE = import.meta.env.BASE_URL
-let ctx = null, master = null, musicBus = null
+let ctx = null, master = null, musicBus = null, musicLP = null, darkOn = false
 export const audio = { muted: false }
 
 const SFX_VOL = 0.5
@@ -17,7 +17,9 @@ function ensure() {
     if (!AC) return null
     ctx = new AC()
     master = ctx.createGain(); master.gain.value = audio.muted ? 0 : SFX_VOL; master.connect(ctx.destination)
-    musicBus = ctx.createGain(); musicBus.gain.value = audio.muted ? 0 : 1; musicBus.connect(ctx.destination)
+    musicBus = ctx.createGain(); musicBus.gain.value = audio.muted ? 0 : 1
+    musicLP = ctx.createBiquadFilter(); musicLP.type = 'lowpass'; musicLP.frequency.value = 22000     // closes in ghost time (see setDark)
+    musicBus.connect(musicLP); musicLP.connect(ctx.destination)
   }
   if (ctx.state === 'suspended') ctx.resume()
   return ctx
@@ -100,7 +102,7 @@ export const sfx = {
 }
 
 // ------------------------------------------------------------------ music ---
-const TRACKS = { blossom: 'audio/music/blossom.mp3', regrowth: 'audio/music/regrowth.mp3' }
+const TRACKS = { blossom: 'audio/music/blossom.mp3', regrowth: 'audio/music/regrowth.mp3', devil: 'audio/music/devil.mp3' }
 const XFADE = 3.5                                   // seconds: between tracks, and where a song folds back into itself
 let want = 'blossom', cur = null, musicOn = false, musicTimer = 0, fallbackTimer = 0
 
@@ -108,6 +110,7 @@ function open(id) {
   const c = ensure(); if (!c) return null
   const el = new Audio(`${BASE}${TRACKS[id]}`)
   el.preload = 'auto'
+  el.preservesPitch = false; el.playbackRate = darkOn ? 0.82 : 1
   let src
   try { src = c.createMediaElementSource(el) } catch { return null }
   const g = c.createGain(); g.gain.value = 0
@@ -132,13 +135,21 @@ function retire(t, secs) {
   setTimeout(() => { try { t.el.pause(); t.src.disconnect(); t.g.disconnect() } catch { /* already gone */ } }, secs * 1000 + 250)
 }
 
-// which song should be playing now ('blossom' | 'regrowth'); changes crossfade
-export function setMusicTrack(id) {
-  want = TRACKS[id] ? id : 'blossom'
-  if (!musicOn || !ctx || !cur || cur.id === want) return
+// which song should be playing now ('blossom' | 'regrowth' | 'devil'); changes crossfade
+export function setMusicTrack(id) { want = TRACKS[id] ? id : 'blossom'; syncTrack() }
+function syncTrack() {
+  const id = want
+  if (!musicOn || !ctx || !cur || cur.id === id) return
   const old = cur
-  cur = begin(want, 1.8)
+  cur = begin(id, 1.8)
   retire(old, 1.8)
+}
+// Sanity Mode's ghost time: the music slows, drops and gets muffled; back to normal afterwards
+export function setDark(on) {
+  darkOn = on
+  if (musicLP) { const t = ctx.currentTime; musicLP.frequency.cancelScheduledValues(t); musicLP.frequency.setValueAtTime(musicLP.frequency.value, t); musicLP.frequency.linearRampToValueAtTime(on ? 650 : 22000, t + 2) }
+  if (cur) cur.el.playbackRate = on ? 0.82 : 1
+  syncTrack()
 }
 export function startMusic() {
   if (musicOn) return

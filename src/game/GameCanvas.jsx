@@ -9,12 +9,15 @@ import { Sim } from './sim.js'
 import { attachInput, input, resetInput, requestLock } from './input.js'
 import { useStore, bus } from './store.js'
 import { getRoom } from '../net/session.js'
+import { useWorkshop } from './workshop.js'
+import { editCam, resetEditCam, updateEditCam, applyEditCam, attachEditor } from './editorCam.js'
 
 
 const SKY_VERT = `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`
 const SKY_FRAG = `
 varying vec3 vDir;
 uniform vec3 sunDir;
+uniform float dark;
 void main(){
   float h = clamp(vDir.y, -0.1, 1.0);
   vec3 horizon = vec3(1.0, 0.89, 0.71);
@@ -24,11 +27,25 @@ void main(){
   c = mix(c, top, smoothstep(0.2, 0.9, h));
   float s = max(dot(normalize(vDir), normalize(sunDir)), 0.0);
   c += vec3(1.0, 0.72, 0.4) * pow(s, 18.0) * 0.55 + vec3(1.0, 0.9, 0.7) * pow(s, 200.0);
+  c = mix(c, vec3(0.03, 0.02, 0.08), dark);
   gl_FragColor = vec4(c, 1.0);
 }`
 
+let skyUniforms = null
+const baseOf = new WeakMap()
+const DARK = new THREE.Color('#0a0616')
+// Sanity Mode ghost time: the sky, fog and lights fade towards night (k = 0..1)
+function applyDark(scene, k) {
+  const bg = scene.background
+  if (bg?.isColor) { let b = baseOf.get(bg); if (!b) baseOf.set(bg, (b = bg.clone())); bg.copy(b).lerp(DARK, k) }
+  const f = scene.fog
+  if (f) { let b = baseOf.get(f); if (!b) baseOf.set(f, (b = { c: f.color.clone(), n: f.near, f: f.far })); f.color.copy(b.c).lerp(DARK, k); f.near = b.n * (1 - 0.7 * k); f.far = b.f * (1 - 0.55 * k) }
+  for (const l of scene.children) if (l.isLight) { l.userData.b ??= l.intensity; l.intensity = l.userData.b * (1 - 0.72 * k) }
+  if (skyUniforms) skyUniforms.dark.value = k
+}
+
 function Sky() {
-  const uniforms = useMemo(() => ({ sunDir: { value: new THREE.Vector3(-40, 55, 30) } }), [])
+  const uniforms = useMemo(() => (skyUniforms = { sunDir: { value: new THREE.Vector3(-40, 55, 30) }, dark: { value: 0 } }), [])
   return (
     <mesh scale={420} renderOrder={-10}>
       <sphereGeometry args={[1, 24, 16]} />
@@ -41,7 +58,9 @@ function World() {
   const screen = useStore((s) => s.screen)
   const session = useStore((s) => s.session)
   const paused = useStore((s) => s.paused)
-  const mode = screen === 'playing' || screen === 'result' ? 'game' : 'demo'
+  const editing = useWorkshop((s) => s.editing)
+  const rev = useWorkshop((s) => s.rev)
+  const mode = screen === 'playing' || screen === 'result' ? 'game' : screen === 'workshopMap' && editing ? 'edit' : 'demo'     // 'edit' = the Map Workshop's simulation
   const [sim, setSim] = useState(null)
   const [scene, setScene] = useState(null)
   const simRef = useRef(null)
@@ -56,16 +75,20 @@ function World() {
   useEffect(() => {
     const st = useStore.getState()
     // swap the world first: menus always show the village, matches use the map picked in the lobby
-    const map = mode === 'game' ? st.settings.map : 'forest'
+    const wk = mode === 'edit' ? useWorkshop.getState() : null
+    const entry = wk ? wk.maps.find((x) => x.id === wk.editing.cid) : null
+    const map = mode === 'game' ? st.settings.map : entry ? entry.base : 'forest'
+    const custom = mode === 'game' ? st.settings.custom : entry
     const match = mode === 'game' ? st.match : null            // multiplayer: everybody builds the same world from the host's seed
-    loadMap(map, match ? match.seed : Math.floor(Math.random() * 1e6), mode === 'game' ? st.settings.custom : null)
+    loadMap(map, custom?.seed ?? (match ? match.seed : Math.floor(Math.random() * 1e6)), custom)       // (an edited map keeps its layout)
+    if (mode === 'edit' && editCam.fresh) resetEditCam(world)
     const sc = map === 'dungeon' ? buildDungeon() : map === 'office' ? buildOffice() : buildForest()
     sceneRef.current = sc
     setScene(sc)
     useStore.setState({ activeMap: map })
     const s = new Sim({
-      settings: st.settings,
-      demo: mode === 'demo',
+      settings: entry ? { ...st.settings, mode: 'steal', npcs: 24, custom: entry } : st.settings,
+      demo: mode !== 'game',
       match, net: match ? getRoom() : null,
       cb: {
         hud: (h) => useStore.getState().setHud(h),
@@ -81,7 +104,13 @@ function World() {
     setSim(s)
     resetInput()
     return () => { s.dispose(); if (bus.sim === s) bus.sim = null; if (sc.dispose) sc.dispose() }
-  }, [mode, session])
+  }, [mode, session, rev])
+
+  // the Map Workshop: a free camera and click-to-place / click-to-remove on the ground
+  useEffect(() => {
+    if (mode !== 'edit') return
+    return attachEditor(gl.domElement, () => threeCamera, (x, z) => useWorkshop.getState().pick(x, z), world.cfg?.floorY ?? 0)
+  }, [mode, gl, threeCamera])
 
   // input only while playing
   useEffect(() => {
@@ -108,15 +137,17 @@ function World() {
   useFrame((state, dt) => {
     const s = simRef.current
     if (!s) return
+    if (mode === 'edit') updateEditCam(dt)
     s.update(dt)
+    applyDark(state.scene, s.dark || 0)
     const sc = sceneRef.current
-    sc?.update(state.clock.elapsedTime, s.paused ? 0 : dt, s.human || s.cam.look, state.camera.position)
+    sc?.update(state.clock.elapsedTime, s.paused ? 0 : dt, mode === 'edit' ? { x: editCam.x, z: editCam.z } : s.human || s.cam.look, state.camera.position)
     if (sc?.setDoor) {
       for (const d of world.doors) sc.setDoor(d.id, d.open)
       const inside = s.insideIdx ?? -1
       if (inside !== lastInside.current) { if (lastInside.current >= 0) sc.setRoof(lastInside.current, true); if (inside >= 0) sc.setRoof(inside, false); lastInside.current = inside }
     }
-    s.applyCamera(state.camera, dt)
+    if (mode === 'edit') applyEditCam(state.camera); else s.applyCamera(state.camera, dt)
   })
 
   return (

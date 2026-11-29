@@ -125,6 +125,7 @@ export class Sim {
     this.mode = settings.mode || 'steal'                      // 'steal' | 'killer' | 'sanity'
     this.sanity = 0; this.ghostT = 0                         // sanity mode: the citizen's sanity (0-100) and the seconds of ghost time left
     this.hurtT = 0
+    this.dark = 0                                            // 0-1: how far the world has gone dark (Sanity Mode ghost time)
     this.taskCd = 0                                          // seconds before the next task / theft can be started
     this.puzzleOpen = false                                  // sanity mode: a task puzzle is on screen
     this.gm = 'free'; this.ghost = null                      // online ghost: view mode ('free' | 'police' | 'player') and the free camera's position
@@ -711,6 +712,7 @@ export class Sim {
   }
   startGhosts() { this.sanity = 100; this.ghostT = 20; this.ghostBanner(true) }
   ghostBanner(on) {
+    sfx.setDark(on)
     if (on) { sfx.alert(); this.toast(this.human?.kind === 'thief' ? 'GHOST TIME! Strike the citizen!' : 'GHOST TIME! Survive until it passes!', 'bad', 'warningCircle') }
     else this.toast('The ghosts fade back into villagers.', 'good', 'warningCircle')
   }
@@ -1450,6 +1452,7 @@ export class Sim {
       this.suspTickT -= dt; if (this.suspTickT <= 0) { this.suspTickT = 0.3; this.suspicionTick(0.3) }
     }
     if (this.taskCd > 0) this.taskCd -= dt
+    this.dark += ((this.mode === 'sanity' && this.ghostT > 0 ? 1 : 0) - this.dark) * Math.min(1, dt * 1.5)
     if (this.hurtT > 0) this.hurtT -= dt
     for (const t of this.agents) { if (t.spotted > 0) t.spotted -= dt; if (t.slowT > 0) t.slowT -= dt }
     if (this.mode === 'sanity' && !this.demo) { if (this.isAuth) { if (playing) this.sanityTick(dt) } else if (this.ghostT > 0) this.ghostT = Math.max(0, this.ghostT - dt) }
@@ -1576,11 +1579,11 @@ export class Sim {
       const sitDrop = h.actor.ov.sit * Math.max(0, Math.min(0.85, h.actor.pelvisH - 0.1 - h.actor.seatH))
       this.camPos.set(h.x, groundHeight(h.x, h.z) + 1.62 + bob - sitDrop, h.z)
       c.pos.copy(this.camPos); c.look.copy(this.camPos).add(this.viewDir)
-      c.fov = 76 - this.zoom * 26
+      c.fov = 76 - this.zoom * 26 - this.dark * 18
       return
     }
 
-    let yaw = c.yaw, pitch = c.pitchT, dist = c.dist0 - this.zoom * 2.4, fov = 62 - this.zoom * 12
+    let yaw = c.yaw, pitch = c.pitchT, dist = c.dist0 - this.zoom * 2.4, fov = 62 - this.zoom * 12 - this.dark * 15                // (ghost time: tunnel vision)
     const indoors = this.insideIdx >= 0 && !world.cfg.cam.noIndoor
     if (indoors) { pitch = Math.max(pitch, 1.0); dist = Math.min(dist, 8) }
     let shoulder = 1.05
@@ -1763,6 +1766,7 @@ export class Sim {
 
   dispose() {
     clearTimeout(this._endTimer)
+    if (this.mode === 'sanity') sfx.setDark(false)
     this.net?.detachGame()
     this.setHover(null); setCursor('default')
     this.viewmodel?.group.removeFromParent()

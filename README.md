@@ -76,6 +76,7 @@ The same form as the cuzi project (bug / feature / suggestion, up to 2000 charac
 
 ## Sound
 
+* **Sanity Mode** plays *Waking the Devil* by Alexander Ehlers (`Assets/Music`) throughout; in ghost time the world also goes dark (sky, fog and lights fade, the field of view narrows) and the music slows down and muffles.
 * **Music** (`Assets/Music`): *blossom* plays in the menus and in the Whispering Forest (the village); *regrowth (wip)* plays in the Office and the Dungeon. Songs crossfade when the place changes and fold back into themselves, so they loop without a gap.
 * **Sound effects** (`Assets/Sound/UI`): clicks, pops, toggles, confirm / back sounds for the UI, and the steal / alert / busted / win / lose / countdown cues. Gunshots and doors stay synthesized (no matching file), and any sound whose file is missing falls back to a synthesized tone.
 * The WAVs are compressed to MP3 in `public/audio` by `python tools/convert_audio.py` (needs `pip install soundfile numpy`). The mute button (top right) mutes both.
@@ -131,4 +132,4 @@ The `.blend` characters and `.fbx` motions are converted with Blender's Python m
 * Office: *Low Poly Office Set* by VNB (vnbp.itch.io) — check the pack's licence before redistributing.
 * Dungeon pieces: *KayKit Dungeon Pack 1.1* by Kay Lousberg — **CC0**.
 * UI: *Vector UI Pack* by Duplo (dobo_ui).
-* Music: *blossom* and *regrowth (wip)* (`Assets/Music`) and the UI sound effects (`Assets/Sound/UI`) — add the composer / sound-pack credit here if its licence asks for one.
+* Music: *Waking the Devil* by Alexander Ehlers (check the licence/credit he asks for); *blossom* and *regrowth (wip)* (`Assets/Music`) and the UI sound effects (`Assets/Sound/UI`) — add the composer / sound-pack credit here if its licence asks for one.
