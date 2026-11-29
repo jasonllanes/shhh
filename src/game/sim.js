@@ -6,7 +6,7 @@ import { mesh, mat } from './village.js'
 import { lib } from './props.js'
 import { input, consume, setViewMode, setCursor } from './input.js'
 import { Viewmodel, Hands } from './gun.js'
-import { sfx } from './sfx.js'
+import { sfx, setDark } from './sfx.js'
 import { netMethods } from './simnet.js'
 
 // ------------------------------------------------------------ tuning -------
@@ -712,7 +712,7 @@ export class Sim {
   }
   startGhosts() { this.sanity = 100; this.ghostT = 20; this.ghostBanner(true) }
   ghostBanner(on) {
-    sfx.setDark(on)
+    setDark(on)
     if (on) { sfx.alert(); this.toast(this.human?.kind === 'thief' ? 'GHOST TIME! Strike the citizen!' : 'GHOST TIME! Survive until it passes!', 'bad', 'warningCircle') }
     else this.toast('The ghosts fade back into villagers.', 'good', 'warningCircle')
   }
@@ -1766,7 +1766,7 @@ export class Sim {
 
   dispose() {
     clearTimeout(this._endTimer)
-    if (this.mode === 'sanity') sfx.setDark(false)
+    if (this.mode === 'sanity') setDark(false)
     this.net?.detachGame()
     this.setHover(null); setCursor('default')
     this.viewmodel?.group.removeFromParent()
