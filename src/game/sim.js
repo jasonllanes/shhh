@@ -121,6 +121,8 @@ export class Sim {
     this.puzzleOpen = false                                  // sanity mode: a task puzzle is on screen
     this.gm = 'free'; this.ghost = null                      // online ghost: view mode ('free' | 'police' | 'player') and the free camera's position
     this.chatTarget = null
+    this.scoped = false                                      // aiming (third person: the crosshair only shows, and you can only shoot, while scoped)
+    this.aimMode = settings.aimMode || 'tap'
     this.demo = demo
     this.cb = cb
     this.match = demo ? null : match                         // a multiplayer round (null: solo, or the menu background)
@@ -926,7 +928,16 @@ export class Sim {
     this._follow = 0
     const fx = (held('KeyW') ? 1 : 0) - (held('KeyS') ? 1 : 0)
     const rx = (held('KeyD') ? 1 : 0) - (held('KeyA') ? 1 : 0)
-    const cy = this.cam.yaw
+    const camYaw = this.cam.yaw
+    let cy = camYaw
+    if (fps) {
+      // first person: the body never swings round when you look behind you. Walking keeps its heading (W stays "straight on" even with the
+      // camera turned right back); the heading only follows the view while it is within ~60 degrees, or once you stand still for a moment.
+      let bh = a.bodyYaw ?? a.yaw
+      if (fx !== 0 || rx !== 0) { a.still = 0; if (Math.abs(wrap(camYaw - bh)) < 1.1) bh = turnToward(bh, camYaw, 10 * dt) }
+      else { a.still = (a.still || 0) + dt; if (a.still > 0.3 && !a.stealing && !a.emoting && !a.sitting) bh = turnToward(bh, camYaw, 6 * dt) }
+      a.bodyYaw = bh; cy = bh
+    }
     let mx = Math.sin(cy) * fx - Math.cos(cy) * rx
     let mz = Math.cos(cy) * fx + Math.sin(cy) * rx
     const ml = Math.hypot(mx, mz)
@@ -1024,9 +1035,9 @@ export class Sim {
         const q = nearestFreePoint(a.x, a.z)
         if (Math.hypot(q.x - a.x, q.z - a.z) < 3) { a.x = q.x; a.z = q.z; this.fx.burst(a.x, 0.6, a.z, '#ffffff', 6, 1.6, 0.8) }
       }
-      if (!fps && !(a.kind === 'police' && this.shotRecent > 0)) a.yaw = turnToward(a.yaw, Math.atan2(mx, mz), 12 * dt)
+      if (fps || !(a.kind === 'police' && this.shotRecent > 0)) a.yaw = turnToward(a.yaw, Math.atan2(mx, mz), 12 * dt)     // (first person too: the body faces the way you walk, even when you look behind you)
     }
-    if (fps) a.yaw = cy                       // the body follows your view
+    if (fps) { if (ml === 0 && !locked) a.yaw = turnToward(a.yaw, cy, 8 * dt) }       // standing still it faces its heading
     else if (ml > 0 && !locked && !(a.kind === 'police' && this.shotRecent > 0)) this._follow = Math.max(0, fx)   // walking forward: the camera may follow
 
     if (!this.prompt && !a.stealing) {
@@ -1044,10 +1055,14 @@ export class Sim {
       const key = consume('KeyF')
       const click = input.lmbPressed
       input.lmbPressed = false
+      const rp = input.rmbPressed; input.rmbPressed = false
+      if (fps || this.aimMode === 'hold') this.scoped = input.rmb            // hold right-click to aim
+      else if (rp) this.scoped = !this.scoped                                // tap right-click to scope, tap again to unscope
       if (a.sitting && (key || click)) a.sitting = false      // stand up to shoot
       if (fps) { if (this.fireCd <= 0 && (key || (click && input.locked))) this.humanFire(a) }
-      else if (this.fireCd <= 0 && (key || click)) { if (this.hover) this.tpsFire(a, this.hover); else this.tpsMiss(a) }
+      else if (this.scoped && this.fireCd <= 0 && (key || click)) { if (this.hover) this.tpsFire(a, this.hover); else this.tpsMiss(a) }
     } else {
+      this.scoped = false; input.rmbPressed = false
       if (input.lmbPressed && this.seatTarget && !a.sitting && !a.stealing) this.startSit(a, this.seatTarget)     // thieves can just click a seat
       input.lmbPressed = false
     }
@@ -1057,7 +1072,7 @@ export class Sim {
   updateHover() {
     const h = this.human
     let target = null
-    if (h && h.alive && !this.spectating && this.canKill(h) && this.view === 'tps' && this.status === 'playing' && !this.paused && this.camera) {
+    if (h && h.alive && !this.spectating && this.canKill(h) && this.scoped && this.view === 'tps' && this.status === 'playing' && !this.paused && this.camera) {
       const o = this.camera.position
       const d = this._d.set(0, 0, 0.5).unproject(this.camera).sub(o).normalize()            // the centre of the screen: where the crosshair is
       let best = 0.85
@@ -1505,7 +1520,7 @@ export class Sim {
     }
     input.dx = input.dy = input.wheel = 0
     // aim down sights (first person, right mouse button)
-    if (this.status === 'playing') this.zoom += ((police && input.rmb && input.locked ? 1 : 0) - this.zoom) * Math.min(1, dt * 9)      // right mouse: zoom / aim down sights
+    if (this.status === 'playing') this.zoom += ((this.scoped && input.locked ? 1 : 0) - this.zoom) * Math.min(1, dt * 9)      // right mouse: zoom / aim down sights
     else this.zoom *= 0.9
     h.actor.root.visible = !fpsOn && !h.hidden
 
@@ -1678,6 +1693,7 @@ export class Sim {
       mode: this.mode, sanity: this.sanity, ghostT: this.ghostT,
       alive: this.mode === 'killer' ? this.freeThieves().length : 0,
       canKill: !!h && this.canKill(h),
+      scoped: this.scoped,
       ghostView: this.spectating ? this.gm : null,
       players: this.net ? this.netPlayers() : null,
       prompt: this.prompt,

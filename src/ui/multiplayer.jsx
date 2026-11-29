@@ -97,6 +97,7 @@ export function RoomLobby() {
   const leave = useNet((s) => s.leave)
   const view = useStore((s) => s.settings.view)
   const setSettings = useStore((s) => s.setSettings)
+  const aimMode = useStore((s) => s.settings.aimMode)
   const [msg, setMsg] = useState('')
   const room = getRoom()
   if (!snap || !room) return null
@@ -161,6 +162,7 @@ export function RoomLobby() {
                   </button>
                 ))}
               </div>
+              <Setting icon="sword" name="Tap to scope" desc="Off: hold right-click to aim"><Toggle value={aimMode !== 'hold'} onChange={(v) => setSettings({ aimMode: v ? 'tap' : 'hold' })} /></Setting>
             </div>
 
             <div className={`paper col-right ${lock ? 'readonly' : ''}`}>

@@ -186,6 +186,7 @@ export function Lobby() {
                   </button>
                 ))}
               </div>
+              <Setting icon="sword" name="Tap to scope" desc="Off: hold right-click to aim"><Toggle value={s.aimMode !== 'hold'} onChange={(v) => setSettings({ aimMode: v ? 'tap' : 'hold' })} /></Setting>
               <h3 className="col-h" style={{ marginTop: '0.9em' }}><Icon name="settings" /> Rules</h3>
               <Setting icon="key" name={s.mode === 'killer' ? 'Players' : s.mode === 'sanity' ? 'Ghosts' : 'Thieves'} desc={s.mode === 'killer' ? 'You and the bots' : 'Team up'}><Stepper value={Math.max(s.mode === 'killer' ? 2 : 1, s.thieves)} min={s.mode === 'killer' ? 2 : 1} max={8} onChange={(v) => setSettings({ thieves: v })} /></Setting>
               {s.mode !== 'killer' && <Setting icon="armor" name={s.mode === 'sanity' ? 'Citizens' : 'Police'} desc="Officers on patrol"><Stepper value={s.police} min={1} max={4} onChange={(v) => setSettings({ police: v })} /></Setting>}

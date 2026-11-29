@@ -8,7 +8,7 @@ export const input = {
   pressed: new Set(),       // edge-triggered, cleared by consume()
   dx: 0, dy: 0, wheel: 0,
   mx: -1, my: -1, cw: 1, ch: 1,   // last cursor position (only meaningful before the mouse is captured)
-  lmb: false, rmb: false, lmbPressed: false,
+  lmb: false, rmb: false, lmbPressed: false, rmbPressed: false,
   locked: false,
   enabled: false,
   suppressPause: false,
@@ -17,7 +17,7 @@ export const input = {
 }
 
 export const consume = (code) => (input.pressed.delete(code) ? true : false)
-export function resetInput() { input.keys.clear(); input.pressed.clear(); input.dx = input.dy = input.wheel = 0; input.lmb = input.rmb = input.lmbPressed = false }
+export function resetInput() { input.keys.clear(); input.pressed.clear(); input.dx = input.dy = input.wheel = 0; input.lmb = input.rmb = input.lmbPressed = input.rmbPressed = false }
 
 let canvasEl = null
 function track(e) {
@@ -50,7 +50,7 @@ function mdown(e) {
     input.lmb = true
     if (input.locked) input.lmbPressed = true               // the first click only captures the mouse
   }
-  if (e.button === 2) input.rmb = true
+  if (e.button === 2) { input.rmb = true; input.rmbPressed = true }
   if (!input.locked && e.button === 0) requestLock()
 }
 function mup(e) {

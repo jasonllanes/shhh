@@ -21,9 +21,9 @@ const SANITY_ROLE = {
 const KILLER_ROLE = { name: 'Player', icon: 'sword', card: 'card_pink', goal: 'Everybody races to steal — and everybody is hunting everybody. Shoot a rival to eliminate them, but shoot a villager and you are slowed down!' }
 const roleInfo = (hud) => (hud.mode === 'killer' ? KILLER_ROLE : hud.mode === 'sanity' ? SANITY_ROLE[hud.role] : ROLE[hud.role])
 
-const guideRows = (thief, view, hud) => [
+const guideRows = (thief, view, hud, aimMode) => [
   ['WASD', 'Move'], ['Shift', 'Run'], ['Esc', 'Pause'], ['Alt', 'Free mouse'],
-  ...(hud.canKill ? [['Click', 'Shoot target'], ['R-click', 'Zoom / aim']] : []),
+  ...(hud.canKill ? [['R-click', aimMode === 'hold' ? 'Hold to aim' : 'Aim (tap)'], ['Click', 'Shoot']] : []),
   ...(thief ? [[hud.mode === 'sanity' ? 'E' : 'Hold E', hud.mode === 'sanity' ? 'Do a task' : 'Steal']] : []),
   ['E', 'Open doors'], ['Q', 'Talk to a villager'], ['C', 'Sit down'],
   ...(view === 'tps' ? [['Wheel', 'Camera zoom']] : []), ['V', view === 'fps' ? '3rd person' : '1st person'],
@@ -69,6 +69,7 @@ export function Hud() {
   const go = useStore((s) => s.go)
   const view = useStore((s) => s.settings.view)
   const camFollow = useStore((s) => s.settings.camFollow)
+  const aimMode = useStore((s) => s.settings.aimMode)
   const swap = useStore((s) => s.swap)
   const setSettings = useStore((s) => s.setSettings)
   const online = useStore((s) => !!s.match)
@@ -140,7 +141,7 @@ export function Hud() {
           </div>
           <div className="guide paper tan">
             <div className="guide-h"><Icon name="options" /> Controls</div>
-            {guideRows(thief, hud.view, hud).map(([k, t]) => (
+            {guideRows(thief, hud.view, hud, aimMode).map(([k, t]) => (
               <div key={k + t} className="gk"><kbd>{k}</kbd><span>{t}</span></div>
             ))}
           </div>
@@ -159,7 +160,7 @@ export function Hud() {
           </div>
         )}
 
-        {hud.status === 'playing' && !hud.ghostView && (hud.view === 'fps' || hud.canKill) && (
+        {hud.status === 'playing' && !hud.ghostView && (hud.view === 'fps' || hud.scoped) && (
           <>
             <div className={`crosshair ${hud.zoom > 0.5 ? 'zoom' : ''} ${thief && !hud.canKill ? 'dot' : ''} ${hud.hover ? 'hot' : ''} ${hud.seat ? 'seat' : ''}`}>
               <svg viewBox="-50 -50 100 100" fill="none" stroke="#fff" strokeWidth="6" strokeLinecap="round" style={{ filter: 'drop-shadow(0 0 3px #3a2542) drop-shadow(0 0 1px #3a2542)' }}>
@@ -215,6 +216,11 @@ export function Hud() {
                 <Icon name="adventure" className="ic" />
                 <div><div className="nm">Auto-follow camera</div><div className="ds">Third person: swings behind you as you walk</div></div>
                 <Toggle value={camFollow !== false} onChange={(v) => { setSettings({ camFollow: v }); if (bus.sim) bus.sim.camFollow = v }} />
+              </div>
+              <div className="setting" style={{ marginTop: '0.5em' }}>
+                <Icon name="sword" className="ic" />
+                <div><div className="nm">Tap to scope</div><div className="ds">Off: hold right-click to aim</div></div>
+                <Toggle value={aimMode !== 'hold'} onChange={(v) => { setSettings({ aimMode: v ? 'tap' : 'hold' }); if (bus.sim) { bus.sim.aimMode = v ? 'tap' : 'hold'; bus.sim.scoped = false } }} />
               </div>
             </div>
             <Btn color="green" size="big" onClick={() => { setPaused(false); requestLock() }}>Resume</Btn>

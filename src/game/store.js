@@ -3,6 +3,7 @@ import { create } from 'zustand'
 export const DEFAULT_SETTINGS = {
   mode: 'steal',       // 'steal' | 'killer' (Serial Killer) | 'sanity'
   roles: 'choose',     // online: 'choose' (pick a seat) | 'random' (drawn at the start)
+  aimMode: 'tap',      // aiming: 'tap' (right-click toggles the scope) | 'hold' (hold right-click)
   camFollow: true,     // third person: camera swings behind the character as you walk
   view: 'tps',         // 'tps' (free cursor, click to shoot) | 'fps' (crosshair + pistol)
   map: 'forest',       // 'forest' | 'dungeon'
