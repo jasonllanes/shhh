@@ -1,0 +1,116 @@
+{
+  "male_base": {
+    "gender": "m",
+    "height": 1.051,
+    "file": "male_base.glb",
+    "rig": "MaleRig"
+  },
+  "female_base": {
+    "gender": "f",
+    "height": 0.919,
+    "file": "female_base.glb",
+    "rig": "FemaleRig"
+  },
+  "boy": {
+    "gender": "m",
+    "height": 0.572,
+    "file": "boy.glb",
+    "rig": "BoyRig"
+  },
+  "businessman": {
+    "gender": "m",
+    "height": 0.945,
+    "file": "businessman.glb",
+    "rig": "BusinessmanRig"
+  },
+  "businesswoman": {
+    "gender": "f",
+    "height": 0.925,
+    "file": "businesswoman.glb",
+    "rig": "BusinesswomanRig"
+  },
+  "doctor": {
+    "gender": "m",
+    "height": 1.069,
+    "file": "doctor.glb",
+    "rig": "DocMaleRig"
+  },
+  "nurse": {
+    "gender": "f",
+    "height": 0.925,
+    "file": "nurse.glb",
+    "rig": "NurseFemaleRig"
+  },
+  "engineer": {
+    "gender": "m",
+    "height": 1.081,
+    "file": "engineer.glb",
+    "rig": "EngineerRig"
+  },
+  "student_f": {
+    "gender": "f",
+    "height": 0.806,
+    "file": "student_f.glb",
+    "rig": "StudentFemaleRig"
+  },
+  "fireman": {
+    "gender": "m",
+    "height": 1.149,
+    "file": "fireman.glb",
+    "rig": "FiremanMaleRig"
+  },
+  "garbageman": {
+    "gender": "m",
+    "height": 1.051,
+    "file": "garbageman.glb",
+    "rig": "GarbageManRig"
+  },
+  "girl": {
+    "gender": "f",
+    "height": 0.575,
+    "file": "girl.glb",
+    "rig": "GirlRig"
+  },
+  "student_m": {
+    "gender": "m",
+    "height": 0.858,
+    "file": "student_m.glb",
+    "rig": "StudentMaleRig"
+  },
+  "mechanic": {
+    "gender": "m",
+    "height": 0.975,
+    "file": "mechanic.glb",
+    "rig": "MechanicRig"
+  },
+  "police": {
+    "gender": "m",
+    "height": 1.126,
+    "file": "police.glb",
+    "rig": "PoliceMaleRig"
+  },
+  "scientist": {
+    "gender": "m",
+    "height": 1.051,
+    "file": "scientist.glb",
+    "rig": "ScientistMaleRig"
+  },
+  "soldier": {
+    "gender": "m",
+    "height": 1.051,
+    "file": "soldier.glb",
+    "rig": "SoldierMaleRig"
+  },
+  "teacher": {
+    "gender": "f",
+    "height": 0.925,
+    "file": "teacher.glb",
+    "rig": "TeacherFemaleRig"
+  },
+  "trafficpolice": {
+    "gender": "m",
+    "height": 0.982,
+    "file": "trafficpolice.glb",
+    "rig": "TrafficPoliceRig"
+  }
+}
