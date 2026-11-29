@@ -37,6 +37,15 @@ npm run build      # production build in dist/
 Controls: `WASD` move · `Shift` run · `E` steal / open doors · `Q` chat · `C` sit · `Click`/`F` shoot · `V` switch 1st/3rd person · `Esc` pause.
 Both views capture the mouse (click the game once). Third person: mouse wheel zooms the camera. Look at a chair, bench, stool or log (it lights up green) and press `C` — your character walks over and sits.
 
+## Game modes
+
+* **Steal Mode** – thieves vs police (as described above).
+* **Serial Killer Mode** – no police; everybody is a villager-lookalike racing to steal *and* hunting each other. Shoot a rival to eliminate them; shoot a villager and you are slowed down for 5 s. First to steal enough, or the last one standing, wins.
+* **Sanity Mode** – the thieves are *ghosts* doing tasks (maths / sequence / ordering puzzles, press **E** at a task) instead of stealing; the police is a *citizen*. The citizen's sanity rises slowly and jumps when they shoot a villager; at 100 it is **ghost time** (20 s, ghosts glow) and the ghosts can kill the citizen. Citizen wins by catching the ghosts or surviving until time is up.
+* **Talking:** look at a villager (blue ring) and press **Q** to walk over and chat; hold **Q** to gesture.
+* **Online ghosts:** when you are caught, shot or killed you become a ghost: fly with WASD/Space/C, press **G** to switch between free camera, the police's view and the other players' views, **Tab** for the next one. The HUD lists the players (never their roles).
+* **Online room options:** the host picks the mode, up to 8 thief seats / 4 police seats (empty seats are bots), and either lets players pick seats (the host can move people between teams) or **Random roles**, drawn at Start.
+
 ## Multiplayer
 
 **Multiplayer → Create Room** makes a room and gives you a 6-character **invitation id** (e.g. `K7Q-F2X`, or a link: `…/?room=K7QF2X`). Friends choose **Multiplayer → Join Room** and type it in.

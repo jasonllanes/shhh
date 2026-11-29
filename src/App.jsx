@@ -10,6 +10,7 @@ import { Hud } from './ui/Hud.jsx'
 import { Result } from './ui/Result.jsx'
 import { MultiplayerMenu, RoomLobby } from './ui/multiplayer.jsx'
 import { FeedbackHost } from './ui/Feedback.jsx'
+import { Puzzle } from './ui/Puzzle.jsx'
 import { inviteFromUrl } from './net/config.js'
 import { Bubbles, Round } from './ui/kit.jsx'
 import { setMuted, unlockAudio, startMusic, setMusicTrack } from './game/sfx.js'
@@ -69,6 +70,7 @@ export default function App() {
       {screen === 'room' && <RoomLobby />}
       {(screen === 'playing' || screen === 'result') && <Hud />}
       {screen === 'result' && <Result />}
+      {screen === 'playing' && <Puzzle />}
       <FeedbackHost />
       {showHelp && <Help />}
       {showAbout && <About />}

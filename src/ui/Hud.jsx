@@ -14,10 +14,18 @@ const ROLE = {
   police: { name: 'Police', icon: 'armor', card: 'card_blue', goal: 'Find the thief among the villagers. Shoot only when you’re sure — an innocent villager means you’re out!' },
 }
 
-const guideRows = (thief, view) => [
+const SANITY_ROLE = {
+  thief: { name: 'Ghost', icon: 'key', card: 'card_pink', goal: 'Do the tasks without being found. When the citizen’s sanity is full it is ghost time — strike!' },
+  police: { name: 'Citizen', icon: 'armor', card: 'card_blue', goal: 'Find the ghosts among the villagers. Wrong shots drive you mad — and when your sanity is full, the ghosts can kill you. Survive!' },
+}
+const KILLER_ROLE = { name: 'Player', icon: 'sword', card: 'card_pink', goal: 'Everybody races to steal — and everybody is hunting everybody. Shoot a rival to eliminate them, but shoot a villager and you are slowed down!' }
+const roleInfo = (hud) => (hud.mode === 'killer' ? KILLER_ROLE : hud.mode === 'sanity' ? SANITY_ROLE[hud.role] : ROLE[hud.role])
+
+const guideRows = (thief, view, hud) => [
   ['WASD', 'Move'], ['Shift', 'Run'], ['Esc', 'Pause'], ['Alt', 'Free mouse'],
-  ...(thief ? [['Hold E', 'Steal']] : [['Click', 'Shoot target'], ['R-click', 'Zoom / aim']]),
-  ['E', 'Open doors'], ['Hold Q', 'Chat'], ['C', 'Sit down'],
+  ...(hud.canKill ? [['Click', 'Shoot target'], ['R-click', 'Zoom / aim']] : []),
+  ...(thief ? [[hud.mode === 'sanity' ? 'E' : 'Hold E', hud.mode === 'sanity' ? 'Do a task' : 'Steal']] : []),
+  ['E', 'Open doors'], ['Q', 'Talk to a villager'], ['C', 'Sit down'],
   ...(view === 'tps' ? [['Wheel', 'Camera zoom']] : []), ['V', view === 'fps' ? '3rd person' : '1st person'],
 ]
 
@@ -66,7 +74,7 @@ export function Hud() {
   const online = useStore((s) => !!s.match)
   const leaveRoom = useNet((s) => s.leave)
   if (!hud || !hud.role) return null
-  const r = ROLE[hud.role]
+  const r = roleInfo(hud)
   const thief = hud.role === 'thief'
   const intro = hud.status === 'intro'
   const tasks = hud.tasks || []
@@ -80,14 +88,18 @@ export function Hud() {
         <div className="hud-top">
           <div className={`timer pop-text ${hud.timeLeft < 30 ? 'low' : ''}`}><Icon name="timer" />{fmt(hud.timeLeft)}</div>
         </div>
+        {hud.mode === 'sanity' && <div className={`sanity ${hud.ghostT > 0 ? 'ghost' : ''}`}><b>{hud.ghostT > 0 ? `GHOST TIME ${Math.ceil(hud.ghostT)}s` : 'Citizen’s sanity'}</b><Bar value={hud.ghostT > 0 ? hud.ghostT / 20 : hud.sanity / 100} color={hud.ghostT > 0 ? 'pink' : 'cyan'} style={{ width: '12em' }} /></div>}
+        {hud.mode === 'sanity' && hud.ghostT > 0 && <div className="ghost-tint" />}
+        {hud.ghostView && <div className="ghost-hint pop-text">👻 Ghost · {hud.ghostView === 'free' ? 'free camera' : hud.ghostView === 'police' ? 'police view' : 'player view'} — <kbd>G</kbd> change view · <kbd>Tab</kbd> next · <kbd>Space</kbd>/<kbd>C</kbd> up/down</div>}
+        {hud.players && hud.players.length > 1 && <div className="players paper tan"><div className="guide-h"><Icon name="mail" /> Players</div>{hud.players.map((p) => <div key={p.id} className={`pl ${p.out ? 'out' : ''}`}><i className={p.mate ? 'mate' : ''} />{p.name}{p.out ? ' 👻' : ''}</div>)}</div>}
         {hud.mp && <div className="mp-chip"><span>{hud.mp.players} player{hud.mp.players === 1 ? '' : 's'}</span><i className={hud.mp.link}>{hud.mp.link === 'direct' ? 'Direct' : hud.mp.link === 'relay' ? 'Relay' : 'Linking…'}</i>{hud.spectating && <span>· watching</span>}</div>}
 
         <div className="hud-left">
           <div className="paper tan badge-card">
             <Icon name={r.icon} />
-            <div><div className="r">{r.name}</div><div className="o">{thief ? 'Steal the treasure' : 'Catch the thief'}</div></div>
+            <div><div className="r">{r.name}</div><div className="o">{hud.mode === 'killer' ? 'Out-steal & outlast' : hud.mode === 'sanity' ? (thief ? 'Do the tasks' : 'Find the ghosts') : thief ? 'Steal the treasure' : 'Catch the thief'}</div></div>
           </div>
-          {thief && (
+          {thief && hud.mode !== 'killer' && (
             <div className="heat">
               <Icon name="warningCircle" style={{ height: '1.6em' }} />
               <Bar value={hud.heat} color={hud.heat > 0.7 ? 'red' : 'yellow'} style={{ width: '9em' }} />
@@ -114,7 +126,7 @@ export function Hud() {
               <div key={t.id} className={`task ${t.taken ? (thief ? 'done' : 'lost') : ''}`}>
                 <span className="chk">{t.taken ? <Icon name={thief ? 'tickV2' : 'xRounded'} /> : <i />}</span>
                 <span className="pic"><Icon name={lootIcons[t.kind] || 'coin'} /></span>
-                <span className="txt"><b>{thief ? 'Steal' : 'Guard'}: {t.name}</b><small>{t.taken ? (thief ? 'Got it!' : 'Stolen!') : t.zone}</small></span>
+                <span className="txt"><b>{thief ? (hud.mode === 'sanity' ? 'Task' : 'Steal') : 'Guard'}: {t.name}</b><small>{t.taken ? (thief ? 'Got it!' : 'Stolen!') : t.zone}</small></span>
               </div>
             ))}
             {thief && <div className="task-foot">Never steal where an officer can see you!</div>}
@@ -124,12 +136,11 @@ export function Hud() {
         <div className="hud-right">
           <div className="minimap-wrap"><span className="tag pop-text">MAP</span><Minimap /></div>
           <div className="counts">
-            <span className="chip t"><i />{hud.thievesFree} free</span>
-            <span className="chip p"><i />{hud.policeLeft} on duty</span>
+            {hud.mode === 'killer' ? <span className="chip t"><i />{hud.alive} still in</span> : <><span className="chip t"><i />{hud.thievesFree} {hud.mode === 'sanity' ? 'ghosts' : 'free'}</span><span className="chip p"><i />{hud.policeLeft} {hud.mode === 'sanity' ? 'citizen' : 'on duty'}</span></>}
           </div>
           <div className="guide paper tan">
             <div className="guide-h"><Icon name="options" /> Controls</div>
-            {guideRows(thief, hud.view).map(([k, t]) => (
+            {guideRows(thief, hud.view, hud).map(([k, t]) => (
               <div key={k + t} className="gk"><kbd>{k}</kbd><span>{t}</span></div>
             ))}
           </div>
@@ -148,14 +159,14 @@ export function Hud() {
           </div>
         )}
 
-        {hud.status === 'playing' && (hud.view === 'fps' || !thief) && (
+        {hud.status === 'playing' && !hud.ghostView && (hud.view === 'fps' || hud.canKill) && (
           <>
-            <div className={`crosshair ${hud.zoom > 0.5 ? 'zoom' : ''} ${thief ? 'dot' : ''} ${hud.hover ? 'hot' : ''} ${hud.seat ? 'seat' : ''}`}>
+            <div className={`crosshair ${hud.zoom > 0.5 ? 'zoom' : ''} ${thief && !hud.canKill ? 'dot' : ''} ${hud.hover ? 'hot' : ''} ${hud.seat ? 'seat' : ''}`}>
               <svg viewBox="-50 -50 100 100" fill="none" stroke="#fff" strokeWidth="6" strokeLinecap="round" style={{ filter: 'drop-shadow(0 0 3px #3a2542) drop-shadow(0 0 1px #3a2542)' }}>
                 <circle r="20" /><path d="M0 -44V-30M0 44V30M-44 0H-30M44 0H30" /><circle r="2" fill="#fff" />
               </svg>
             </div>
-            {!thief && hud.fireCd > 0 && <div className="reload"><Bar value={1 - hud.fireCd} color="cyan" /></div>}
+            {hud.canKill && !hud.ghostView && hud.fireCd > 0 && <div className="reload"><Bar value={1 - hud.fireCd} color="cyan" /></div>}
           </>
         )}
 
@@ -167,8 +178,8 @@ export function Hud() {
 
       {swap && (
         <div key={swap.id} className="swap-banner">
-          <div className="pop-text">{swap.kind === 'thief' ? 'Your thief was caught!' : 'Your officer is out!'}</div>
-          <div className="paper">{swap.watch ? 'Now watching' : 'Now playing as'} <b>{swap.name}</b></div>
+          <div className="pop-text">{swap.watch ? 'You are a ghost now!' : swap.kind === 'thief' ? 'Your thief was caught!' : 'Your officer is out!'}</div>
+          <div className="paper">{swap.watch ? <>Fly around freely — <kbd>G</kbd> switches to the police’s or another player’s view</> : <>Now playing as <b>{swap.name}</b></>}</div>
         </div>
       )}
 

@@ -485,3 +485,24 @@ kbd { display: inline-block; min-width: 1.6em; text-align: center; padding: 0.02
 .fb-big { font-size: 2.6em; line-height: 1; }
 
 .pause-note { font-size: 0.75em; font-weight: 600; color: #fff; paint-order: stroke fill; -webkit-text-stroke: 0.2em var(--ink); max-width: 20em; text-align: center; }
+
+/* ───────────────────────── Game modes, ghost, puzzle ───────────────────────── */
+.mode-info { font-size: 0.74em; line-height: 1.25; padding: 0.3em 0.6em; margin: 0.35em 0 0.2em; border-radius: 0.8em; background: rgba(255, 246, 191, 0.7); border: 0.1em solid var(--sun); }
+.sanity { position: absolute; top: 5.6em; left: 50%; transform: translateX(-50%); display: grid; justify-items: center; gap: 0.1em; font-size: 0.8em; font-weight: 700; color: #fff; paint-order: stroke fill; -webkit-text-stroke: 0.2em var(--ink); pointer-events: none; }
+.sanity.ghost { animation: pulse 0.7s ease-in-out infinite; }
+.ghost-tint { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, rgba(150, 90, 255, 0) 45%, rgba(120, 60, 220, 0.38) 100%); }
+.ghost-hint { position: fixed; left: 50%; bottom: 3.2em; transform: translateX(-50%); font-size: 0.95em; text-align: center; pointer-events: none; }
+.ghost-hint kbd { -webkit-text-stroke: 0; color: var(--cocoa); }
+.players { position: absolute; left: 0.8em; bottom: 0.8em; min-width: 8em; font-size: 0.8em; padding: 0.2em 0.6em 0.4em; pointer-events: none; }
+.players .pl { display: flex; align-items: center; gap: 0.4em; font-weight: 600; line-height: 1.35; }
+.players .pl i { width: 0.7em; height: 0.7em; border-radius: 50%; background: #c9b79c; border: 0.1em solid var(--ink); }
+.players .pl i.mate { background: var(--lime); }
+.players .pl.out { opacity: 0.55; text-decoration: line-through; }
+.pz-wrap { z-index: 45; }
+.pz { width: min(30em, 94vw); }
+.pz-body { display: grid; justify-items: center; gap: 0.6em; padding: 0.6em 0.8em 0.9em; text-align: center; }
+.pz-body h3 { margin: 0; font-size: 1.05em; }
+.pz-q { font-size: 2.1em; font-weight: 700; color: var(--ink); }
+.pz-opts { display: flex; flex-wrap: wrap; gap: 0.5em; justify-content: center; }
+.pz-opts .btn { min-width: 3.4em; font-size: 1.3em; }
+.pz-msg { min-height: 1.3em; font-weight: 700; color: #b3243b; }

@@ -12,15 +12,18 @@ import { ICE_SERVERS, forceRelay } from './config.js'
 import { getBackend, normCode, NetError } from './backend.js'
 
 // ------------------------------------------------------------------ settings --
-export const ROOM_DEFAULTS = { map: 'forest', thieves: 1, police: 1, npcs: 40, loot: 5, minutes: 6, alerts: true, instant: true }
+export const ROOM_DEFAULTS = { mode: 'steal', roles: 'choose', map: 'forest', thieves: 1, police: 1, npcs: 40, loot: 5, minutes: 6, alerts: true, instant: true }
 const MAPS = ['forest', 'office', 'dungeon']
 const clampInt = (v, lo, hi, d) => (Number.isFinite(+v) ? Math.max(lo, Math.min(hi, Math.round(+v))) : d)
 export function normalizeSettings(s = {}) {
   const d = ROOM_DEFAULTS
+  const mode = ['steal', 'killer', 'sanity'].includes(s.mode) ? s.mode : d.mode
   return {
+    mode,
+    roles: s.roles === 'random' ? 'random' : 'choose',            // players pick their seats, or the roles are drawn when the host starts
     map: MAPS.includes(s.map) ? s.map : d.map,
-    thieves: clampInt(s.thieves, 1, 4, d.thieves),
-    police: clampInt(s.police, 1, 4, d.police),
+    thieves: mode === 'killer' ? clampInt(s.thieves, 2, 8, 4) : clampInt(s.thieves, 1, 8, d.thieves),     // (Serial Killer Mode: this is the number of players)
+    police: mode === 'killer' ? 0 : clampInt(s.police, 1, 4, d.police),
     npcs: clampInt(s.npcs, 10, 80, d.npcs),
     loot: clampInt(s.loot, 3, 10, d.loot),
     minutes: clampInt(s.minutes, 3, 12, d.minutes),
@@ -366,8 +369,18 @@ export class RoomNet {
   }
   _hostSlot(id, slot) {
     const m = this.members.get(id)
-    if (!m || this.status === 'playing' || !slotIds(this.settings).includes(slot)) return
+    if (!m || this.status === 'playing' || this.settings.roles === 'random' || !slotIds(this.settings).includes(slot)) return
     if ([...this.members.values()].some((o) => o.id !== id && o.slot === slot)) return
+    m.slot = slot
+    this._pushRoster()
+  }
+  // the host moves a player to the first free seat of a team ('thief' | 'police')
+  assignTeam(id, kind) {
+    const m = this.members.get(id)
+    if (!this.isHost || !m || this.status === 'playing' || this.settings.roles === 'random') return
+    const taken = new Set([...this.members.values()].filter((o) => o.id !== id).map((o) => o.slot))
+    const slot = slotIds(this.settings).find((x) => slotKind(x) === kind && !taken.has(x))
+    if (!slot) return
     m.slot = slot
     this._pushRoster()
   }
@@ -379,9 +392,15 @@ export class RoomNet {
   // returns an error message, or null when the round was started
   startRound() {
     if (!this.isHost || this.status === 'playing') return 'Only the host can start.'
-    if ([...this.members.values()].some((m) => !m.slot)) return 'Everyone needs a seat first. Raise the number of thieves or police.'
+    const random = this.settings.roles === 'random'
     const order = seatOrder(this.settings)
-    const bySlot = new Map([...this.members.values()].map((m) => [m.slot, m]))
+    if (random && this.members.size > order.length) return 'There are more players than seats. Add some in the settings.'
+    if (!random && [...this.members.values()].some((m) => !m.slot)) return 'Everyone needs a seat first. Raise the number of thieves or police.'
+    let bySlot = new Map([...this.members.values()].map((m) => [m.slot, m]))
+    if (random) {                                              // draw the roles: every player gets a random seat
+      const slots = [...order].sort(() => Math.random() - 0.5)
+      bySlot = new Map([...this.members.values()].map((m, i) => [slots[i], m]))
+    }
     const seats = order.map((slot, i) => ({ sid: i + 1, slot, kind: slotKind(slot), owner: bySlot.get(slot)?.id || null, name: bySlot.get(slot)?.name || null }))
     const msg = { t: 'start', round: ++this.round, seed: Math.floor(Math.random() * 2147483647), settings: this.settings, seats, host: this.me.id }
     this.status = 'playing'; this.gameOn = true

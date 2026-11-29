@@ -77,7 +77,7 @@ export function Minimap() {
       // teammates / spotted thieves
       for (const a of sim.agents) {
         if (a === h || a.hidden || !a.alive) continue
-        if (a.kind === h.kind && a.kind !== 'npc' && !a.caught) dot(ctx, a, a.kind === 'thief' ? '#ff6fa5' : '#5fa8ff', 1.2)
+        if (a.kind === h.kind && a.kind !== 'npc' && !a.caught && sim.mode !== 'killer') dot(ctx, a, a.kind === 'thief' ? '#ff6fa5' : '#5fa8ff', 1.2)
         else if (a.spotted > 0 && h.kind === 'police') dot(ctx, a, '#ff3355', 1.6)
         else if (a.kind === 'police' && h.kind === 'thief') dot(ctx, a, '#ff2d2d', 1.5)
       }

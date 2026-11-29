@@ -17,7 +17,7 @@ export function Result() {
   if (!r) return null
   const won = r.youWon
   const hero = won ? (r.role === 'thief' ? 'chestRuby' : 'armor') : 'warningCircle'
-  const winnerText = r.winner === 'thieves' ? 'The thieves win!' : 'The police win!'
+  const winnerText = r.mode === 'killer' ? (r.winnerName ? `${r.winnerName === 'You' ? 'You' : r.winnerName} won!` : 'Nobody won') : r.winner === 'thieves' ? (r.mode === 'sanity' ? 'The ghosts win!' : 'The thieves win!') : (r.mode === 'sanity' ? 'The citizen wins!' : 'The police win!')
   if (!open) {
     return (
       <div className="result-reopen">

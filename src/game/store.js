@@ -1,6 +1,8 @@
 import { create } from 'zustand'
 
 export const DEFAULT_SETTINGS = {
+  mode: 'steal',       // 'steal' | 'killer' (Serial Killer) | 'sanity'
+  roles: 'choose',     // online: 'choose' (pick a seat) | 'random' (drawn at the start)
   camFollow: true,     // third person: camera swings behind the character as you walk
   view: 'tps',         // 'tps' (free cursor, click to shoot) | 'fps' (crosshair + pistol)
   map: 'forest',       // 'forest' | 'dungeon'
@@ -31,6 +33,8 @@ export const useStore = create((set, get) => ({
   showHelp: false,
   showAbout: false,
   swap: null,
+  puzzle: null,                         // Sanity Mode: the task puzzle on screen { loot, name }
+  setPuzzle: (puzzle) => set({ puzzle }),
 
   setLoad: (p) => set({ loadProgress: p }),
   go: (screen) => set({ screen, paused: false }),

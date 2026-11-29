@@ -31,7 +31,6 @@ export function Title() {
         <div className="title-col">
           <Logo />
           <div className="wordmark pop-text" aria-hidden>Shhh</div>
-          <div className="tagline">One sneaky thief. One twitchy trigger finger. A whole lot of very busy villagers.</div>
           <div className="menu-buttons">
             <Btn color="green" size="big" icon="adventure" sound="confirm" onClick={() => { unlockAudio(); startMusic(); go('lobby') }}>Play Solo</Btn>
             <Btn color="blue" icon="mail" sound="confirm" onClick={() => { unlockAudio(); startMusic(); go('mp') }}>Multiplayer</Btn>
@@ -79,6 +78,17 @@ const ROLES = {
   random: { name: 'Surprise', card: 'card_cream', pic: 'adventure', sub: 'Let fate decide', tip: 'Switch cameras any time with V — first person is great for sniping, third person for scouting.', desc: 'You’ll find out your role when the round starts. Exciting!' },
 }
 
+export const MODES = [
+  { id: 'steal', name: 'Steal Mode', icon: 'key', desc: 'Thieves vs police' },
+  { id: 'killer', name: 'Serial Killer', icon: 'sword', desc: 'Everyone steals — and hunts' },
+  { id: 'sanity', name: 'Sanity Mode', icon: 'warningCircle', desc: 'Tasks, ghosts & a citizen' },
+]
+export const MODE_INFO = {
+  steal: 'Thieves steal the treasure, the police find them. Seen stealing or shot = out. Shoot a villager and the officer is out.',
+  killer: 'No police: everybody is a villager-lookalike racing to steal — and hunting each other. Shoot a rival to eliminate them; shoot a villager and you are slowed down for a few seconds. First to steal enough, or the last one standing, wins.',
+  sanity: 'The thieves are ghosts doing tasks (maths, puzzles) instead of stealing; the police is a normal citizen. Wrong shots and time raise the citizen’s sanity — when it is full, it is ghost time and the ghosts can kill the citizen. Survive until the clock runs out!',
+}
+
 export const MAPS = [
   { id: 'forest', name: 'Whispering Forest', icon: 'adventure', desc: 'New trails every round' },
   { id: 'office', name: 'The Office', icon: 'options', desc: 'Desks, doors & a gold vault' },
@@ -107,11 +117,12 @@ export function Lobby() {
   const role = s.role
   const slots = useMemo(() => {
     const out = []
-    const youRole = role === 'police' ? 'police' : 'thief'
-    for (let i = 0; i < s.thieves; i++) out.push({ role: 'thief', name: i === 0 && youRole === 'thief' ? 'You (Host)' : BOT_NAMES.thief[i % 4], you: i === 0 && youRole === 'thief' })
-    for (let i = 0; i < s.police; i++) out.push({ role: 'police', name: i === 0 && youRole === 'police' ? 'You (Host)' : BOT_NAMES.police[i % 4], you: i === 0 && youRole === 'police' })
+    const killer = s.mode === 'killer'
+    const youRole = !killer && role === 'police' ? 'police' : 'thief'
+    for (let i = 0; i < (killer ? Math.max(2, s.thieves) : s.thieves); i++) out.push({ role: 'thief', name: i === 0 && youRole === 'thief' ? 'You (Host)' : BOT_NAMES.thief[i % 4], you: i === 0 && youRole === 'thief' })
+    for (let i = 0; i < (killer ? 0 : s.police); i++) out.push({ role: 'police', name: i === 0 && youRole === 'police' ? 'You (Host)' : BOT_NAMES.police[i % 4], you: i === 0 && youRole === 'police' })
     return out
-  }, [s.thieves, s.police, role])
+  }, [s.thieves, s.police, s.mode, role])
 
   return (
     <>
@@ -122,17 +133,17 @@ export function Lobby() {
           <div className="inner">
             <div className="paper col-left">
               <h3 className="col-h"><Icon name="adventure" /> Your role</h3>
-              <div className="role-grid">
+              <div className="role-grid" style={s.mode === 'killer' ? { opacity: 0.4, pointerEvents: 'none' } : undefined}>
                 {Object.entries(ROLES).map(([k, r]) => (
                   <button key={k} className={`role-card ${role === k ? 'sel' : 'dim'}`} style={{ backgroundImage: `url(${asset(`ui/${r.card}.png`)})` }} onClick={() => { sfx.pop(); setSettings({ role: k }) }}>
-                    <span className="nm">{r.name}</span>
+                    <span className="nm">{s.mode === 'sanity' && k !== 'random' ? { thief: 'Ghost', police: 'Citizen' }[k] : r.name}</span>
                     <Icon name={r.pic} className="pic" />
                     <span className="sub">{r.sub}</span>
                     {role === k && <Icon name="tickV2" className="tick" />}
                   </button>
                 ))}
               </div>
-              <div className="role-desc paper">{ROLES[role].desc}</div>
+              <div className="role-desc paper">{s.mode === 'killer' ? 'You are one of the players — find out who is racing you, and take them out.' : ROLES[role].desc}</div>
               <div className="role-tip"><Icon name="energy" /><span><b>Tip:</b> {ROLES[role].tip}</span></div>
               <h3 className="col-h"><Icon name="mail" /> Players ({slots.length})</h3>
               <div className="slots">
@@ -144,7 +155,18 @@ export function Lobby() {
             </div>
 
             <div className="paper col-right">
-              <h3 className="col-h" style={{ marginTop: '0.2em' }}><Icon name="shop" /> Map</h3>
+              <h3 className="col-h" style={{ marginTop: '0.2em' }}><Icon name="mail" /> Mode</h3>
+              <div className="map-grid three">
+                {MODES.map((m) => (
+                  <button key={m.id} className={`map-card ${s.mode === m.id ? 'sel' : ''}`} onClick={() => { sfx.pop(); setSettings({ mode: m.id, ...(m.id === 'killer' && s.thieves < 2 ? { thieves: 4 } : {}) }) }}>
+                    <Icon name={m.icon} />
+                    <div><div className="nm">{m.name}</div><div className="ds">{m.desc}</div></div>
+                    {s.mode === m.id && <Icon name="tickV2" className="tick" />}
+                  </button>
+                ))}
+              </div>
+              <div className="mode-info">{MODE_INFO[s.mode]}</div>
+              <h3 className="col-h" style={{ marginTop: '0.6em' }}><Icon name="shop" /> Map</h3>
               <div className="map-grid three">
                 {MAPS.map((m) => (
                   <button key={m.id} className={`map-card ${s.map === m.id ? 'sel' : ''}`} onClick={() => { sfx.pop(); setSettings({ map: m.id }) }}>
@@ -165,8 +187,8 @@ export function Lobby() {
                 ))}
               </div>
               <h3 className="col-h" style={{ marginTop: '0.9em' }}><Icon name="settings" /> Rules</h3>
-              <Setting icon="key" name="Thieves" desc="Team up to steal"><Stepper value={s.thieves} min={1} max={4} onChange={(v) => setSettings({ thieves: v })} /></Setting>
-              <Setting icon="armor" name="Police" desc="Officers on patrol"><Stepper value={s.police} min={1} max={4} onChange={(v) => setSettings({ police: v })} /></Setting>
+              <Setting icon="key" name={s.mode === 'killer' ? 'Players' : s.mode === 'sanity' ? 'Ghosts' : 'Thieves'} desc={s.mode === 'killer' ? 'You and the bots' : 'Team up'}><Stepper value={Math.max(s.mode === 'killer' ? 2 : 1, s.thieves)} min={s.mode === 'killer' ? 2 : 1} max={8} onChange={(v) => setSettings({ thieves: v })} /></Setting>
+              {s.mode !== 'killer' && <Setting icon="armor" name={s.mode === 'sanity' ? 'Citizens' : 'Police'} desc="Officers on patrol"><Stepper value={s.police} min={1} max={4} onChange={(v) => setSettings({ police: v })} /></Setting>}
               <Setting icon="shop" name="Villagers" desc="Busy folks doing chores"><Stepper value={s.npcs} min={10} max={80} step={5} onChange={(v) => setSettings({ npcs: v })} /></Setting>
               <Setting icon="chestRuby" name="Treasures" desc="Items the thieves must take"><Stepper value={s.loot} min={3} max={10} onChange={(v) => setSettings({ loot: v })} /></Setting>
               <Setting icon="timer" name="Round time" desc="Police win at time-out"><Stepper value={s.minutes} min={3} max={12} onChange={(v) => setSettings({ minutes: v })} suffix="m" /></Setting>

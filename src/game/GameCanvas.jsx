@@ -72,6 +72,7 @@ function World() {
         toast: (t) => useStore.getState().pushToast(t),
         end: (r) => useStore.getState().setResult(r),
         view: (v) => useStore.getState().setSettings({ view: v }),
+        puzzle: (p) => { input.suppressPause = true; if (document.pointerLockElement) document.exitPointerLock(); useStore.getState().setPuzzle(p) },
         swap: (name, kind, watch) => useStore.getState().setSwap({ name, kind, watch, id: Math.random() }),
       },
     })

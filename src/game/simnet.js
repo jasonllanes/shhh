@@ -10,7 +10,7 @@
 import * as THREE from 'three'
 import { world, groundHeight } from './world.js'
 import { sfx } from './sfx.js'
-import { consume } from './input.js'
+import { consume, input } from './input.js'
 
 export const POSES = ['', 'chat', 'browse', 'sit', 'desk', 'hoe', 'chop', 'draw', 'sweep', 'fish', 'read']
 const F = { steal: 1, emote: 2, sit: 4, run: 8, aim: 16, hide: 32 }
@@ -84,7 +84,7 @@ export const netMethods = {
         if (a.net !== 'bot' || a.remote) continue
         l.push([a.id, r2(a.x), r2(a.z), r2(a.yaw), r2(a.speed), this.netFlags(a), this.netPose(a), r2(a.actor.seatH || 0)])
       }
-      net.bcast({ t: 'bots', tl: r2(this.timeLeft), l }, { reliable: false, key: 'bots' })
+      net.bcast({ t: 'bots', tl: r2(this.timeLeft), sn: r2(this.sanity), gt: r2(this.ghostT), l }, { reliable: false, key: 'bots' })
     }
   },
 
@@ -112,6 +112,12 @@ export const netMethods = {
   netBots(from, m) {
     if (this.isAuth || from !== this.net.hostId) return
     if (Math.abs(this.timeLeft - m.tl) > 0.4) this.timeLeft = m.tl
+    if (m.sn != null) {
+      const was = this.ghostT > 0
+      this.sanity = m.sn
+      if (Math.abs(this.ghostT - m.gt) > 0.5 || (m.gt > 0) !== was) this.ghostT = m.gt
+      if (m.gt > 0 && !was) this.ghostBanner(true); else if (m.gt <= 0 && was) this.ghostBanner(false)
+    }
     for (const e of m.l) {
       const a = this.seats[e[0] - 1]
       if (!a || a.net !== 'bot' || !a.remote) continue
@@ -184,7 +190,8 @@ export const netMethods = {
       case 'catch': { const t = A(m.s); if (t) this.applyCatch(t, A(m.by), m.how); break }
       case 'elim': { const p = A(m.s); if (p) this.applyEliminate(p, m.why); break }
       case 'spot': { const t = A(m.s); if (t) this.applySpot(t); break }
-      case 'end': this.applyEnd(m.winner, m.reason, m.title || undefined); break
+      case 'end': this.applyEnd(m.winner, m.reason, m.title || undefined, m.winId); break
+      case 'slow': { const a = A(m.s); if (a) this.applySlow(a); break }
       case 'own': this.netOwn(A(m.s), m.o, m.n); break
     }
   },
@@ -196,9 +203,9 @@ export const netMethods = {
     if (m.k === 'steal') {
       const l = this.loot[m.l]
       if (l && a.kind === 'thief') this.completeSteal(a, l)
-    } else if (m.k === 'shot' && a.kind === 'police') {
-      if (m.tgt) { const t = this.seats[m.tgt - 1]; if (t && t.kind === 'thief' && !t.caught) this.catchThief(t, a, 'shot') }
-      else if (m.npc) this.eliminatePolice(a, 'innocent')
+    } else if (m.k === 'shot' && this.canKill(a)) {
+      if (m.tgt) { const t = this.seats[m.tgt - 1]; if (t && this.shootable(a, t)) this.hitSeat(t, a) }
+      else if (m.npc) this.wrongShot(a)
     }
   },
 
@@ -230,39 +237,81 @@ export const netMethods = {
     if (wasHuman) this.toast(`${name || 'A player'} left. A bot takes over.`, 'info', 'warningCircle')
   },
 
-  // ------------------------------------------------------------- spectating ---
-  liveTeammates(kind) { return this.seats.filter((a) => a !== this.me && a.kind === kind && a.alive && !a.caught) },
-
-  // out of the round (caught / shot a villager): watch a teammate until the host ends it
-  beginSpectate(from) {
-    const pool = this.liveTeammates(from.kind)
-    if (!pool.length) return
-    pool.sort((p, q) => Math.hypot(p.x - from.x, p.z - from.z) - Math.hypot(q.x - from.x, q.z - from.z))
-    this.watch(from, pool[0])
+  // ------------------------------------------------------------------ ghost ---
+  // Out of the round (caught, shot, or killed): you become a ghost. G cycles the view: free camera -> police -> the other players;
+  // Tab picks the next one to watch. The host ends the round when it is over.
+  ghostPool(m) {
+    const o = this.seats.filter((a) => a !== this.me && a.alive && !a.caught)
+    return m === 'police' ? o.filter((a) => a.kind === 'police') : o.filter((a) => a.kind !== 'police')
   },
 
-  watch(from, to) {
-    const first = !this.spectating
+  beginSpectate(from) {
     this.spectating = true
-    this.human = to
-    this.setHover(null); this.seatTarget = null; this.prompt = null
-    if (this.me) this.me.actor.root.visible = true
-    if (this.view !== 'tps') this.setView('tps', true)
-    this.cam.yaw = to.yaw
-    this.camIdle = 0
-    if (first) sfx.pop()
-    this.cb.swap?.(to.name, from.kind, true)
+    this.ghost = { x: from.x, y: 2.3, z: from.z }
+    this.cam.pitchF = 0.25
+    this.setGhostMode('free', true)
+  },
+
+  setGhostMode(m, first = false) {
+    const me = this.me
+    let to = null
+    if (m !== 'free') {
+      const pool = this.ghostPool(m)
+      if (!pool.length) m = 'free'
+      else { pool.sort((p, q) => Math.hypot(p.x - me.x, p.z - me.z) - Math.hypot(q.x - me.x, q.z - me.z)); to = pool[0] }
+    }
+    this.gm = m
+    this.setHover(null); this.seatTarget = null; this.chatTarget = null; this.prompt = null
+    me.actor.root.visible = true
+    if (m === 'free') { this.human = me; this.cam.yaw = this.cam.yaw || me.yaw }
+    else { this.human = to; if (this.view !== 'tps') this.setView('tps', true); this.cam.yaw = to.yaw; this.camIdle = 0 }
+    if (first) { sfx.pop(); this.cb.swap?.('', me.kind, true) }
+    else this.toast(m === 'free' ? 'Free cam' : `Watching ${to.name}`, 'info')
   },
 
   netFrame() {
     if (!this.spectating) return
     this.prompt = null
-    const h = this.human
-    if (this.status === 'playing' && (!h.alive || h.caught)) this.beginSpectate(this.me)
-    else if (consume('Tab')) {
-      const pool = this.liveTeammates(this.me.kind)
-      if (pool.length > 1) this.watch(this.me, pool[(pool.indexOf(h) + 1) % pool.length])
+    if (consume('KeyG')) {
+      const order = ['free', 'police', 'player']
+      for (let i = 1; i <= 3; i++) {
+        const next = order[(order.indexOf(this.gm) + i) % 3]
+        if (next === 'free' || this.ghostPool(next).length) { this.setGhostMode(next); break }
+      }
     }
+    if (this.gm === 'free') return
+    const h = this.human
+    if (this.status === 'playing' && (!h.alive || h.caught)) { this.setGhostMode(this.gm); return }
+    if (consume('Tab')) {
+      const pool = this.ghostPool(this.gm)
+      if (pool.length > 1) { this.human = pool[(pool.indexOf(h) + 1) % pool.length]; this.cam.yaw = this.human.yaw; this.setHover(null) }
+    }
+  },
+
+  // the ghost's free camera: fly with WASD along where you look, Space up, C down, Shift faster
+  updateGhostCam(dt) {
+    const c = this.cam, g = this.ghost, k = input.keys
+    const active = this.status === 'playing' || this.status === 'ended'
+    if (active) { c.yaw -= input.dx * 0.0022; c.pitchF = Math.max(-1.45, Math.min(1.45, c.pitchF + input.dy * 0.0022)) }
+    input.dx = input.dy = input.wheel = 0
+    const fwd = (k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0), rt = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0)
+    const up = (k.has('Space') ? 1 : 0) - (k.has('KeyC') ? 1 : 0)
+    const sp = (k.has('ShiftLeft') ? 16 : 7) * dt
+    const cp = Math.cos(c.pitchF), sn = Math.sin(c.pitchF)
+    const vx = Math.sin(c.yaw) * cp, vy = -sn, vz = Math.cos(c.yaw) * cp
+    if (active) {
+      g.x += (vx * fwd - Math.cos(c.yaw) * rt) * sp; g.z += (vz * fwd + Math.sin(c.yaw) * rt) * sp
+      g.y = Math.max(0.6, Math.min(45, g.y + (vy * fwd + up) * sp))
+    }
+    this.viewDir.set(vx, vy, vz)
+    this.camPos.set(g.x, g.y, g.z)
+    c.pos.copy(this.camPos); c.look.copy(this.camPos).add(this.viewDir); c.fov = 70
+  },
+
+  // who is in the round (names only: it never says who is on which side)
+  netPlayers() {
+    const me = this.me
+    return this.seats.filter((a) => a.net === 'human' || a === me).map((a) => ({ id: a.id, name: a === me ? 'You' : a.name, out: !!(a.caught || !a.alive), mate: !!me && a !== me && this.mode !== 'killer' && a.kind === me.kind }))
   },
 
   // ----------------------------------------------------------------- HUD -----

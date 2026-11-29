@@ -115,6 +115,11 @@ function makeMarker(color) {
 export class Sim {
   constructor({ settings, demo = false, cb = {}, match = null, net = null }) {
     this.settings = settings
+    this.mode = settings.mode || 'steal'                      // 'steal' | 'killer' | 'sanity'
+    this.sanity = 0; this.ghostT = 0                         // sanity mode: the citizen's sanity (0-100) and the seconds of ghost time left
+    this.puzzleOpen = false                                  // sanity mode: a task puzzle is on screen
+    this.gm = 'free'; this.ghost = null                      // online ghost: view mode ('free' | 'police' | 'player') and the free camera's position
+    this.chatTarget = null
     this.demo = demo
     this.cb = cb
     this.match = demo ? null : match                         // a multiplayer round (null: solo, or the menu background)
@@ -171,6 +176,9 @@ export class Sim {
     this.seatRing = mesh(new THREE.TorusGeometry(0.7, 0.07, 6, 24), '#7be07b', { rx: Math.PI / 2, mat: { emissive: '#3ddc6a', emissiveIntensity: 1.3 }, cast: false, receive: false })
     this.seatRing.material = this.seatRing.material.clone(); this.seatRing.material.depthTest = false; this.seatRing.renderOrder = 20
     this.seatRing.visible = false; this.root.add(this.seatRing)
+    this.chatRing = mesh(new THREE.TorusGeometry(0.62, 0.07, 6, 24), '#6ec6ff', { rx: Math.PI / 2, mat: { emissive: '#2f9bff', emissiveIntensity: 1.3 }, cast: false, receive: false })
+    this.chatRing.material = this.chatRing.material.clone(); this.chatRing.material.depthTest = false; this.chatRing.renderOrder = 20
+    this.chatRing.visible = false; this.root.add(this.chatRing)
     this.camPos = new THREE.Vector3()
     this.setup()
     if (this.net) this.net.attachGame((from, m) => this.netMessage(from, m))
@@ -189,17 +197,19 @@ export class Sim {
       const spots = shuffle(world.lootSpots).slice(0, s.loot)
       for (const sp of spots) this.addLoot(sp)
 
-      let humanRole = this.match ? null : s.role === 'random' ? pick(['thief', 'police']) : s.role
+      const killer = this.mode === 'killer'
+      const nPolice = killer ? 0 : s.police, nThieves = killer ? Math.max(2, s.thieves) : s.thieves     // Serial Killer Mode: everybody is a player, no police
+      let humanRole = this.match ? null : killer ? 'thief' : s.role === 'random' ? pick(['thief', 'police']) : s.role
       this.humanRole = humanRole
       const police = [], thieves = []
       const policeNames = shuffle(POLICE_NAMES)
       const thiefNames = shuffle(THIEF_NAMES)
-      for (let i = 0; i < s.police; i++) {
-        const sp = world.cfg.policeSpawn(i, s.police)
+      for (let i = 0; i < nPolice; i++) {
+        const sp = world.cfg.policeSpawn(i, nPolice)
         const a = this.makeAgent('police', POLICE_SLUGS[i % 2], sp.x, sp.z, rng)
         a.name = policeNames[i % policeNames.length]; police.push(a)
       }
-      for (let i = 0; i < s.thieves; i++) {
+      for (let i = 0; i < nThieves; i++) {
         const ctr = world.cfg.center
         const p = pk(posts.filter((q) => q.kind !== 'visit' && Math.hypot(q.x - ctr.x, q.z - ctr.z) > 14))
         const a = this.makeAgent('thief', pk(CIVILIANS), p.x + rr(-1, 1), p.z + rr(-1, 1), rng)
@@ -212,7 +222,7 @@ export class Sim {
       for (const t of thieves) if (!t.human && !t.remote) this.initThiefBot(t)
       for (const p of police) if (!p.human && !p.remote) this.initPoliceBot(p)
       if (this.human) this.human.walkSpeed = 2.0
-      if (this.human?.kind === 'police') this.viewmodel = new Viewmodel()
+      if (this.human?.kind === 'police' || killer) this.viewmodel = new Viewmodel()
       if (this.human) this.hands = new Hands(this.human.kind === 'police' ? '#1c3260' : '#262b3a')
       input.mode = this.view
       this.refreshCursor()
@@ -272,6 +282,15 @@ export class Sim {
     if (d > range) return false
     if (d > 1.5 && Math.abs(wrap(Math.atan2(dx, dz) - this.viewYaw(p))) > half) return false
     return !segmentBlocked(p.x, p.z, t.x, t.z)
+  }
+
+  // may this character fire (police always; in Serial Killer Mode everybody; in Sanity Mode the ghosts, during ghost time)
+  canKill(a) { if (this.mode === 'killer') return a.kind === 'thief'; if (a.kind === 'police') return true; return this.mode === 'sanity' && this.ghostT > 0 }
+  shootable(p, x) {
+    if (x === p || x.hidden || x.caught || (x.kind !== 'thief' && !x.alive)) return false
+    if (this.mode === 'killer') return true
+    if (p.kind === 'police') return x.kind !== 'police'
+    return x.kind === 'police'                                // a ghost only goes for the citizen
   }
 
   livePolice() { return this.agents.filter((a) => a.kind === 'police' && a.alive) }
@@ -449,6 +468,15 @@ export class Sim {
         }
         break
       }
+      case 'chatted': {
+        const b = a.talkWith
+        a.speed = 0
+        if (b) a.yaw = turnToward(a.yaw, Math.atan2(b.x - a.x, b.z - a.z), 6 * dt)
+        a.t -= dt
+        a.workAnim = Math.floor(this.time / 2.5) % 2 ? 'Talk' : 'Idle2'
+        if (a.t <= 0 || !b) { this.clearPose(a); a.talkWith = null; a.st = 'choose' }
+        break
+      }
       case 'freeze':
         a.speed = 0; a.t -= dt
         if (a.t <= 0) { a.st = 'choose'; a.frozenT = 0 }
@@ -605,16 +633,55 @@ export class Sim {
   resolveShot(shooter, target) {
     if (this.status === 'ended' && !this.demo) return
     const guest = this.net && !this.isAuth                    // online guests only ask: the host rules on every shot
-    if (target.kind === 'thief') {
-      if (guest) this.net.toHost({ t: 'in', k: 'shot', s: shooter.id, tgt: target.id })
-      else this.catchThief(target, shooter, 'shot')
-    } else if (target.kind === 'npc') {
+    if (target.kind === 'npc') {
       target.alive = false; target.speed = 0; this.clearPose(target); this.releasePost(target)
       target.actor.target.fall = 1; target.actor.frozen = false
       this.fx.burst(target.x, 1.0, target.z, '#ff7a90', 12, 3)
       if (guest) this.net.toHost({ t: 'in', k: 'shot', s: shooter.id, npc: true })
-      else this.eliminatePolice(shooter, 'innocent')
-    }
+      else this.wrongShot(shooter)
+    } else if (guest) this.net.toHost({ t: 'in', k: 'shot', s: shooter.id, tgt: target.id })
+    else this.hitSeat(target, shooter)
+  }
+
+  // a character (not a villager) was hit
+  hitSeat(t, by) {
+    if (t.kind === 'thief') this.catchThief(t, by, 'shot')
+    else if (t.kind === 'police' && this.ghostT > 0) this.eliminatePolice(t, 'killed')
+  }
+
+  // a villager was hit: the police are out (Steal), the shooter is slowed (Serial Killer), the citizen's sanity jumps (Sanity)
+  wrongShot(p) {
+    if (this.mode === 'killer') { this.netEmit({ k: 'slow', s: p.id }); this.applySlow(p) }
+    else if (this.mode === 'sanity') this.bumpSanity(25)
+    else this.eliminatePolice(p, 'innocent')
+  }
+
+  applySlow(a) {
+    a.slowT = 5
+    if (a.human) { this.toast('Wrong person! You are slowed down…', 'bad', 'warningCircle'); sfx.lose() }
+  }
+
+  bumpSanity(v) {
+    if (this.ghostT > 0) return
+    this.sanity = Math.min(100, this.sanity + v)
+    this.toast('Wrong target! The citizen’s sanity is slipping…', 'bad', 'warningCircle')
+    if (this.sanity >= 100) this.startGhosts()
+  }
+  startGhosts() { this.sanity = 100; this.ghostT = 20; this.ghostBanner(true) }
+  ghostBanner(on) {
+    if (on) { sfx.alert(); this.toast(this.human?.kind === 'thief' ? 'GHOST TIME! Strike the citizen!' : 'GHOST TIME! Survive until it passes!', 'bad', 'warningCircle') }
+    else this.toast('The ghosts fade back into villagers.', 'good', 'warningCircle')
+  }
+  sanityTick(dt) {
+    if (this.ghostT > 0) { this.ghostT -= dt; if (this.ghostT <= 0) { this.ghostT = 0; this.sanity = 0; this.ghostBanner(false) } }
+    else { this.sanity = Math.min(100, this.sanity + dt * 1.2); if (this.sanity >= 100) this.startGhosts() }
+  }
+
+  // Sanity Mode: the task puzzle on screen was solved (or closed)
+  puzzleDone(lootId, ok) {
+    this.puzzleOpen = false
+    const l = this.loot[lootId], a = this.human
+    if (ok && l && !l.taken && a?.human) this.completeSteal(a, l)
   }
 
   // ------------------------------------------- teammates take over ----------
@@ -672,7 +739,8 @@ export class Sim {
     const bn = by?.name || 'An officer'
     this.toast(witness ? `${bn === 'You' ? 'You' : bn} caught ${t.name === 'You' ? 'you' : t.name} red-handed!` : `${bn === 'You' ? 'You' : bn} shot ${t.name === 'You' ? 'you' : t.name}!`, 'good', 'sword')
     if (t.human) {
-      if (this.net) this.beginSpectate(t)                      // online: you watch a teammate; the host ends the round when nobody is left
+      if (this.net) this.beginSpectate(t)                      // online: you become a ghost; the host ends the round when nobody is left
+      else if (this.mode === 'killer') this.finish('thieves', `${bn} got you!`, 'Eliminated', this.freeThieves()[0]?.id ?? null)
       else {
         const next = this.pickTeammate(t)
         if (next) { this.toast(`You were caught! Now playing as ${next.name}`, 'bad', 'warningCircle'); this.switchHuman(t, next) }
@@ -695,7 +763,7 @@ export class Sim {
     p.actor.target.aim = 0; p.actor.hold('gun', null); p.actor.target.fall = 1
     this.fx.burst(p.x, 1.2, p.z, '#ffffff', 16, 3.4)
     sfx.lose()
-    this.toast(p.human ? 'You shot an innocent villager!' : `${p.name} shot an innocent villager and is out!`, 'bad', 'warningCircle')
+    this.toast(why === 'killed' ? (p.human ? 'The ghosts got you!' : `${p.name} was taken by the ghosts!`) : p.human ? 'You shot an innocent villager!' : `${p.name} shot an innocent villager and is out!`, 'bad', 'warningCircle')
     if (p.human) {
       if (this.net) this.beginSpectate(p)
       else {
@@ -740,9 +808,26 @@ export class Sim {
 
   checkEnd() {
     if (this.status === 'ended' || this.demo) return
+    if (this.mode === 'killer') {
+      const need = Math.floor(this.target / 2) + 1
+      const nm = (a) => (a.human ? 'You' : a.name)
+      const w = this.agents.find((a) => a.kind === 'thief' && !a.caught && a.stolen >= need)
+      if (w) return this.finish('thieves', `${nm(w)} grabbed ${need} treasures first!`, null, w.id)
+      const live = this.freeThieves()
+      if (live.length <= 1) return this.finish('thieves', live[0] ? `${nm(live[0])} is the last one standing!` : 'Nobody is left.', null, live[0]?.id ?? null)
+      return
+    }
     if (this.stolen >= this.target) return this.finish('thieves', 'The treasure is gone — every last piece!')
     if (this.livePolice().length === 0) return this.finish('thieves', 'No officers left to chase them.')
     if (this.freeThieves().length === 0) return this.finish('police', 'Every thief has been caught.')
+  }
+
+  timeUp() {
+    if (this.mode === 'killer') {
+      const best = this.freeThieves().sort((p, q) => q.stolen - p.stolen)[0]
+      return this.finish('thieves', best ? `Time's up! ${best.human ? 'You' : best.name} stole the most.` : "Time's up!", null, best?.id ?? null)
+    }
+    this.finish('police', "Time's up! The thieves ran out of daylight.")
   }
 
   finishHuman(title, reason) {
@@ -752,25 +837,26 @@ export class Sim {
     this.finish(winner, reason, title)
   }
 
-  finish(winner, reason, title) {
+  finish(winner, reason, title, winId) {
     if (this.status === 'ended') return
     if (this.net && !this.isAuth) return                      // online, the host calls the end
-    this.netEmit({ k: 'end', winner, reason, title: title || null })
-    this.applyEnd(winner, reason, title)
+    this.netEmit({ k: 'end', winner, reason, title: title || null, winId })
+    this.applyEnd(winner, reason, title, winId)
     this.net?.roundEnded()                                    // the room opens up again for the next round
   }
 
-  applyEnd(winner, reason, title) {
+  applyEnd(winner, reason, title, winId) {
     if (this.status === 'ended') return
     this.status = 'ended'; this.endT = 0
-    const youWon = this.human ? (this.human.kind === 'thief' ? winner === 'thieves' : winner === 'police') : false
+    const youWon = winId !== undefined ? (this.me || this.human)?.id === winId : this.human ? (this.human.kind === 'thief' ? winner === 'thieves' : winner === 'police') : false
     this.result = {
-      winner, reason, youWon, title: title || (youWon ? 'You win!' : 'Game over'),
+      winner, reason, youWon, title: title || (youWon ? 'You win!' : 'Game over'), mode: this.mode,
+      winnerName: winId != null ? (this.agents.find((a) => a.id === winId)?.human ? 'You' : this.agents.find((a) => a.id === winId)?.name) : null,
       role: this.human?.kind, stolen: this.stolen, target: this.target,
       timeUsed: Math.round((this.settings.minutes * 60) - this.timeLeft), shots: this.shots,
       thievesFree: this.freeThieves().length, policeLeft: this.livePolice().length,
     }
-    this.result.thieves = this.agents.filter((a) => a.kind === 'thief').map((a) => ({ name: a.human ? 'You' : a.name, caught: !!a.caught }))
+    this.result.thieves = this.mode === 'killer' ? [] : this.agents.filter((a) => a.kind === 'thief').map((a) => ({ name: a.human ? 'You' : a.name, caught: !!a.caught }))
     if (youWon) sfx.win(); else if (!title) sfx.lose()
     this.revealThieves()
     this._endTimer = setTimeout(() => this.cb.end?.(this.result), 3200)     // ~3 s to look at where the thieves are before the card appears
@@ -830,7 +916,7 @@ export class Sim {
     const k = input.keys
     const playing = this.status === 'playing'
     const held = (c) => k.has(c)
-    if (!playing || this.uiPaused) { a.speed *= 0.8; input.lmbPressed = false; if (this.uiPaused) { a.stealing = false; a.emoting = false; a.actor.target.steal = 0 } return }
+    if (!playing || this.uiPaused || this.puzzleOpen) { a.speed *= 0.8; input.lmbPressed = false; if (this.uiPaused) { a.stealing = false; a.emoting = false; a.actor.target.steal = 0 } return }
     if (a.caught || !a.alive) return
 
     const fps = this.view === 'fps'
@@ -866,7 +952,23 @@ export class Sim {
         return
       }
     }
-    a.emoting = held('KeyQ') && ml === 0 && !a.sitting       // chat (everyone can)
+    if (consume('KeyQ') && this.chatTarget && !a.sitting && !a.stealing) this.startChat(a, this.chatTarget)
+    if (a.chatGo) {                                         // walking up to the villager by itself
+      const n = a.chatGo
+      if (ml > 0 || a.stealing || !n.alive || n.hidden) this.cancelChat(a)
+      else {
+        const done = this.follow(a, dt, a.walkSpeed)
+        a.sprinting = false
+        if (done) {
+          if (a.aborted || Math.hypot(n.x - a.x, n.z - a.z) > 2.8) this.cancelChat(a)
+          else { a.speed = 0; a.yaw = Math.atan2(n.x - a.x, n.z - a.z); a.chatT = 7; a.chatWith = n; a.chatGo = null; this.beginNpcTalk(n, a) }
+        }
+        a.actor.target.sit = 0; this.prompt = null
+        return
+      }
+    }
+    if (a.chatT > 0) { a.chatT -= dt; if (ml > 0 || a.stealing) a.chatT = 0; if (a.chatT <= 0) this.endNpcTalk(a) }
+    a.emoting = (held('KeyQ') || a.chatT > 0) && ml === 0 && !a.sitting       // chat (everyone can)
     a.actor.target.sit = a.sitting ? 1 : 0
     const ePress = consume('KeyE')
     // --- steal
@@ -878,7 +980,10 @@ export class Sim {
       this.nearLoot = near
       const dn = this.nearestDoor(a, 2.4)
       if (near && dn && dn.dist < Math.min(nd - 0.2, 2.0) && !a.stealing) near = null            // standing at a door: E is for the door
-      if (near) {
+      if (near && this.mode === 'sanity') {
+        this.prompt = { text: `Press E to do the task: ${near.spot.name}`, key: 'E' }
+        if (ePress && !this.puzzleOpen) { this.puzzleOpen = true; this.cb.puzzle?.({ loot: near.id, name: near.spot.name }) }
+      } else if (near) {
         this.prompt = { text: `Hold E to steal the ${near.spot.name}`, key: 'E' }
         if (held('KeyE')) {
           a.stealing = true
@@ -902,7 +1007,7 @@ export class Sim {
     }
 
     const locked = a.stealing || a.emoting || a.sitting
-    const wantSpeed = locked || ml === 0 ? 0 : wantRun ? RUN : a.walkSpeed
+    const wantSpeed = (locked || ml === 0 ? 0 : wantRun ? RUN : a.walkSpeed) * (a.slowT > 0 ? 0.45 : 1)
     a.sprinting = wantSpeed === RUN
     a.speed += (wantSpeed - a.speed) * Math.min(1, dt * 12)
     if (a.speed > 0.05 && ml > 0 && !locked) {
@@ -924,9 +1029,10 @@ export class Sim {
     if (!this.prompt && !a.stealing) {
       if (a.sitting) this.prompt = { text: 'Stand up', key: 'C' }
       else if (this.seatTarget) this.prompt = { text: 'Sit here', key: 'C' }
+      else if (this.chatTarget) this.prompt = { text: 'Talk to this villager', key: 'Q' }
     }
     // --- police: aim + fire
-    if (a.kind === 'police') {
+    if (this.canKill(a)) {
       this.fireCd = Math.max(0, this.fireCd - dt)
       this.shotRecent = Math.max(0, this.shotRecent - dt)
       const aiming = !fps && this.shotRecent > 0               // third person: raise the pistol briefly after a shot
@@ -948,12 +1054,12 @@ export class Sim {
   updateHover() {
     const h = this.human
     let target = null
-    if (h && h.kind === 'police' && h.alive && !this.spectating && this.view === 'tps' && this.status === 'playing' && !this.paused && this.camera) {
+    if (h && h.alive && !this.spectating && this.canKill(h) && this.view === 'tps' && this.status === 'playing' && !this.paused && this.camera) {
       const o = this.camera.position
       const d = this._d.set(0, 0, 0.5).unproject(this.camera).sub(o).normalize()            // the centre of the screen: where the crosshair is
       let best = 0.85
       for (const x of this.agents) {
-        if (x === h || x.kind === 'police' || x.hidden || (x.kind === 'npc' && !x.alive) || (x.kind === 'thief' && x.caught)) continue
+        if (!this.shootable(h, x)) continue
         const gy = groundHeight(x.x, x.z)
         for (const hy of [0.95, 1.55]) {                         // chest and head: distance from the cursor ray
           const px = x.x - o.x, py = gy + hy - o.y, pz = x.z - o.z
@@ -1002,6 +1108,47 @@ export class Sim {
       this.seatRing.scale.setScalar(1 + Math.sin(this.time * 7) * 0.08)
     }
   }
+
+  // ------------------------------------------------- talking to villagers ----
+  // Look at a villager (a blue ring) and press Q: you walk over, they turn to you and you talk for a few seconds.
+  updateChatTarget() {
+    const h = this.human
+    let target = null
+    if (h && h.human && !this.demo && this.status === 'playing' && !this.paused && !this.uiPaused && !this.puzzleOpen && this.camera && !h.sitting && !h.seatGo && !h.chatGo && h.alive && !this.spectating) {
+      const o = this.camera.position
+      const d = this._d.set(0, 0, 0.5).unproject(this.camera).sub(o).normalize()
+      let best = 1e9
+      for (const x of this.agents) {
+        if (x.kind !== 'npc' || !x.alive || x.hidden || Math.hypot(x.x - h.x, x.z - h.z) > 14) continue
+        const px = x.x - o.x, py = groundHeight(x.x, x.z) + 1.0 - o.y, pz = x.z - o.z
+        const t = px * d.x + py * d.y + pz * d.z
+        if (t < 0 || t > 40) continue
+        const ex = px - d.x * t, ey = py - d.y * t, ez = pz - d.z * t
+        const dd = Math.sqrt(ex * ex + ey * ey + ez * ez)
+        if (dd < 0.7 + t * 0.03 && dd < best) { best = dd; target = x }
+      }
+    }
+    this.chatTarget = target
+    this.chatRing.visible = !!target
+    if (target) { this.chatRing.position.set(target.x, groundHeight(target.x, target.z) + 0.08, target.z); this.chatRing.scale.setScalar(1 + Math.sin(this.time * 7) * 0.08) }
+  }
+
+  startChat(a, n) {
+    this.chatTarget = null
+    const d = Math.hypot(a.x - n.x, a.z - n.z) || 1
+    let tx = n.x + ((a.x - n.x) / d) * 1.3, tz = n.z + ((a.z - n.z) / d) * 1.3
+    if (!isFree(tx, tz)) { const q = nearestFreePoint(tx, tz); tx = q.x; tz = q.z }
+    this.setPath(a, tx, tz, false, 0.4)
+    a.chatGo = n
+    sfx.pop()
+  }
+  cancelChat(a) { a.chatGo = null; a.path = []; a.aborted = false }
+  beginNpcTalk(n, a) {
+    if (n.partner) { const o = n.partner; this.endMeet(n); if (o.partner === n) this.endMeet(o) }
+    this.clearPose(n); this.releasePost(n)
+    n.path = []; n.speed = 0; n.st = 'chatted'; n.t = 7; n.talkWith = a
+  }
+  endNpcTalk(a) { const n = a.chatWith; a.chatWith = null; if (n && n.st === 'chatted') n.t = 0 }
 
   startSit(a, seat) {
     if (a.sitting) this.standUp(a)
@@ -1102,8 +1249,7 @@ export class Sim {
     this.fx.burst(muzzle.x, muzzle.y, muzzle.z, '#ffe9a0', 8, 2.2, 1.4)
     let best = null, bt = 70
     for (const x of this.agents) {
-      if (x === p || x.kind === 'police' || x.hidden || (!x.alive && x.kind === 'npc')) continue
-      if (x.kind === 'thief' && x.caught) continue
+      if (!this.shootable(p, x)) continue
       const dx = d.x, dz = d.z, a2 = dx * dx + dz * dz
       if (a2 < 1e-6) continue
       const ox = o.x - x.x, oz = o.z - x.z
@@ -1162,6 +1308,7 @@ export class Sim {
   }
 
   witnessTick() {
+    if (this.mode !== 'steal') return                        // (being seen stealing only matters in Steal Mode)
     const cops = this.livePolice()
     for (const t of this.agents) {
       if (t.kind !== 'thief' || t.caught || !t.stealing || t.hidden) continue
@@ -1192,13 +1339,14 @@ export class Sim {
     const playing = this.status === 'playing'
     if (playing) {
       this.timeLeft -= dt
-      if (this.timeLeft <= 0) { this.timeLeft = 0; this.finish('police', "Time's up! The thieves ran out of daylight.") }
+      if (this.timeLeft <= 0) { this.timeLeft = 0; this.timeUp() }
     }
     if (this.status === 'ended') this.endT += dt
 
-    if (playing && this.human && consume('KeyV')) this.toggleView()
+    if (playing && this.human && !this.spectating && consume('KeyV')) this.toggleView()
     this.updateHover()
     this.updateSeat()
+    this.updateChatTarget()
     this.updateDoors(dt)
 
     // ---- agents
@@ -1240,7 +1388,8 @@ export class Sim {
       this.witnessT -= dt; if (this.witnessT <= 0) { this.witnessT = 0.12; this.witnessTick() }
       this.suspTickT -= dt; if (this.suspTickT <= 0) { this.suspTickT = 0.3; this.suspicionTick(0.3) }
     }
-    for (const t of this.agents) if (t.spotted > 0) t.spotted -= dt
+    for (const t of this.agents) { if (t.spotted > 0) t.spotted -= dt; if (t.slowT > 0) t.slowT -= dt }
+    if (this.mode === 'sanity' && !this.demo) { if (this.isAuth) { if (playing) this.sanityTick(dt) } else if (this.ghostT > 0) this.ghostT = Math.max(0, this.ghostT - dt) }
     for (let i = this.alerts.length - 1; i >= 0; i--) {
       const al = this.alerts[i]; al.t -= dt
       al.mesh.material.opacity = 0.35 + 0.45 * Math.abs(Math.sin(this.time * 3))
@@ -1299,7 +1448,8 @@ export class Sim {
       let want = null
       if (h && a.alive && !a.caught && !a.hidden) {
         if (a === h && !this.spectating) want = this.view === 'fps' && this.status === 'playing' ? null : '#ffd23f'
-        else if (a.kind === h.kind && a.kind !== 'npc') want = a.kind === 'thief' ? '#ff6fa5' : '#5fa8ff'
+        else if (this.mode === 'sanity' && this.ghostT > 0 && a.kind === 'thief') want = '#c9a0ff'
+        else if (a.kind === h.kind && a.kind !== 'npc' && this.mode !== 'killer') want = a.kind === 'thief' ? '#ff6fa5' : '#5fa8ff'
         else if (a.spotted > 0 && h.kind === 'police') want = '#ff3355'
         else if (a.kind === 'police' && h.kind === 'thief') want = '#ff2d2d'          // thieves can always see where the officers are
       }
@@ -1326,6 +1476,7 @@ export class Sim {
       c.look.set(0, 3, 0); c.fov = 50
       return
     }
+    if (this.spectating && this.gm === 'free') return this.updateGhostCam(dt)
     const h = this.human
     const police = h.kind === 'police'
     const fpsOn = this.view === 'fps' && this.status === 'playing'
@@ -1464,7 +1615,7 @@ export class Sim {
   // ------------------------------------------------- game-over reveal -------
   // Whoever wins, show everybody where the thieves were: pink glow, a beam of light, a ring and a name tag.
   revealThieves() {
-    if (this.demo || this.reveal) return
+    if (this.demo || this.reveal || this.mode === 'killer') return
     this.reveal = []
     const names = []
     for (const a of this.agents) {
@@ -1519,7 +1670,12 @@ export class Sim {
       timeLeft: this.timeLeft,
       stolen: this.stolen,
       target: this.target,
-      role: h?.kind || null,
+      role: (this.spectating && this.me ? this.me : h)?.kind || null,
+      mode: this.mode, sanity: this.sanity, ghostT: this.ghostT,
+      alive: this.mode === 'killer' ? this.freeThieves().length : 0,
+      canKill: !!h && this.canKill(h),
+      ghostView: this.spectating ? this.gm : null,
+      players: this.net ? this.netPlayers() : null,
       prompt: this.prompt,
       stealP: h?.kind === 'thief' ? h.stealP : 0,
       heat: this.heat,
