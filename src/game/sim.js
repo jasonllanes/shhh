@@ -1955,6 +1955,7 @@ export class Sim {
       stealP: h?.kind === 'thief' ? h.stealP : 0,
       heat: this.heat,
       zoom: this.zoom,
+      camLock: (world.cfg.cam.distRange || [0, 1])[0] === (world.cfg.cam.distRange || [0, 1])[1],       // a fixed-angle map: no camera zoom
       view: this.view,
       hover: !!this.hover,
       seat: !!this.seatTarget,
