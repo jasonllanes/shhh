@@ -1,0 +1,22 @@
+# dependencies and build output
+node_modules/
+.env
+.env.*
+!.env.example
+dist/
+*.log
+
+# Only the game itself is committed. Everything else at the project root (the raw asset packs in Assets/, the Blender Python
+# environment, scratch files) stays on this machine; the models, pictures and sounds the game actually loads live in public/ and are committed.
+/*
+!/.gitignore
+!/.env.example
+!/README.md
+!/index.html
+!/package.json
+!/package-lock.json
+!/vite.config.js
+!/src/
+!/public/
+!/supabase/
+!/tools/

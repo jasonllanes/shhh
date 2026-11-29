@@ -1,0 +1,1553 @@
+import * as THREE from 'three'
+import { world, resolve, findPath, isFree, segmentBlocked, groundHeight, nearestFreePoint, mulberry32 } from './world.js'
+import { Actor, VILLAGER_SLUGS, POLICE_SLUGS } from './actors.js'
+import { buildLootMesh, buildLootMarker, lootIcons } from './loot.js'
+import { mesh, mat } from './village.js'
+import { lib } from './props.js'
+import { input, consume, setViewMode, setCursor } from './input.js'
+import { Viewmodel, Hands } from './gun.js'
+import { sfx } from './sfx.js'
+import { netMethods } from './simnet.js'
+
+// ------------------------------------------------------------ tuning -------
+const WALK = 1.9, RUN = 4.8
+const VIEW_RANGE = 26, SPOT_RANGE = 24
+const STEAL_TIME = 2.2, STEAL_REACH = 2.7
+const FIRE_COOLDOWN = 1.0
+const MAX_SHOT_RANGE = 48                     // click-to-shoot range in third person
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
+const HUMAN_FOV_HALF = 0.95, BOT_FOV_HALF = 0.95
+const CIVILIANS = VILLAGER_SLUGS.filter((s) => s !== 'male_base' && s !== 'female_base')
+
+const THIEF_NAMES = ['Sneaky Pete', 'Mittens', 'Bubbles', 'Whisper', 'Doughnut', 'Pickle', 'Biscotti', 'Noodle']
+const POLICE_NAMES = ['Officer Biscuit', 'Sgt. Waffles', 'Officer Pudding', 'Capt. Muffin', 'Officer Cocoa', 'Sgt. Pretzel']
+const KIND_WEIGHT = { desk: 2.2, chop: 1.0, stroll: 2.2, chat: 1.9, browse: 1.1, hoe: 0.9, draw: 0.9, fish: 0.7, sweep: 0.8, sit: 1.0, visit: 0.8, idle: 0.6, read: 0.5 }
+
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
+const rand = (a, b) => a + Math.random() * (b - a)
+const pick = (arr) => arr[Math.floor(Math.random() * arr.length)]
+const turnToward = (cur, target, maxStep) => { const d = wrap(target - cur); return cur + Math.max(-maxStep, Math.min(maxStep, d)) }
+const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
+const r2 = (v) => Math.round(v * 100) / 100
+
+// a crate (real model) for treasure that sits on the ground to rest on
+function pedestal(h) {
+  const geo = lib.geos['rest/crate']
+  if (!geo) return null
+  const m = new THREE.Mesh(geo, lib.mats['rest/crate'])
+  m.scale.set(0.5, h / 0.8, 0.5); m.position.y = -h; m.castShadow = true
+  const g = new THREE.Group(); g.add(m); return g
+}
+
+// ------------------------------------------------------------ particles ----
+class Fx {
+  constructor(root) {
+    this.group = new THREE.Group(); root.add(this.group)
+    this.parts = []
+    const geo = new THREE.OctahedronGeometry(0.09, 0)
+    for (let i = 0; i < 90; i++) {
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#fff' }))
+      m.visible = false; this.group.add(m)
+      this.parts.push({ m, life: 0, max: 1, v: new THREE.Vector3(), g: 8, s: 1 })
+    }
+    this.rings = []
+    const rg = new THREE.RingGeometry(0.85, 1, 28); rg.rotateX(-Math.PI / 2)
+    for (let i = 0; i < 10; i++) {
+      const m = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide }))
+      m.visible = false; this.group.add(m); this.rings.push({ m, life: 0, max: 1, r: 1 })
+    }
+    this.lines = []
+    for (let i = 0; i < 4; i++) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 1), new THREE.MeshBasicMaterial({ color: '#fff3b0' }))
+      m.visible = false; this.group.add(m); this.lines.push({ m, life: 0 })
+    }
+  }
+  burst(x, y, z, color, n = 14, speed = 3.2, size = 1) {
+    let k = 0
+    for (const p of this.parts) {
+      if (p.life > 0) continue
+      p.life = p.max = 0.55 + Math.random() * 0.5
+      p.m.position.set(x, y, z); p.m.material.color.set(color); p.m.visible = true
+      p.v.set((Math.random() - 0.5) * speed, Math.random() * speed * 1.1 + 0.8, (Math.random() - 0.5) * speed)
+      p.s = size * (0.7 + Math.random() * 0.8)
+      if (++k >= n) break
+    }
+  }
+  ring(x, z, color, r = 3, life = 0.9, y = 0.1) {
+    const q = this.rings.find((r2) => r2.life <= 0); if (!q) return
+    q.life = q.max = life; q.r = r; q.m.position.set(x, y, z); q.m.material.color.set(color); q.m.visible = true
+  }
+  line(a, b, color = '#fff3b0') {
+    const q = this.lines.find((l) => l.life <= 0); if (!q) return
+    q.life = 0.09; q.m.visible = true; q.m.material.color.set(color)
+    q.m.position.copy(a).lerp(b, 0.5); q.m.scale.set(1, 1, a.distanceTo(b)); q.m.lookAt(b)
+  }
+  update(dt) {
+    for (const p of this.parts) {
+      if (p.life <= 0) continue
+      p.life -= dt
+      if (p.life <= 0) { p.m.visible = false; continue }
+      p.v.y -= p.g * dt
+      p.m.position.addScaledVector(p.v, dt)
+      p.m.scale.setScalar(p.s * Math.min(1, p.life / p.max * 1.6))
+      p.m.rotation.x += dt * 6; p.m.rotation.y += dt * 5
+    }
+    for (const q of this.rings) {
+      if (q.life <= 0) continue
+      q.life -= dt
+      if (q.life <= 0) { q.m.visible = false; continue }
+      const k = 1 - q.life / q.max
+      q.m.scale.setScalar(0.4 + k * q.r); q.m.material.opacity = 0.85 * (1 - k)
+    }
+    for (const l of this.lines) { if (l.life <= 0) continue; l.life -= dt; if (l.life <= 0) l.m.visible = false }
+  }
+}
+
+function makeMarker(color) {
+  const g = new THREE.Group()
+  const m = mesh(new THREE.ConeGeometry(0.2, 0.42, 4), color, { rx: Math.PI, mat: { emissive: color, emissiveIntensity: 0.7 }, cast: false, receive: false })
+  g.add(m)
+  g.add(mesh(new THREE.OctahedronGeometry(0.1, 0), '#ffffff', { y: 0.38, mat: { emissive: '#ffffff', emissiveIntensity: 0.6 }, cast: false, receive: false }))
+  return g
+}
+
+// ============================================================== SIM ========
+export class Sim {
+  constructor({ settings, demo = false, cb = {}, match = null, net = null }) {
+    this.settings = settings
+    this.demo = demo
+    this.cb = cb
+    this.match = demo ? null : match                         // a multiplayer round (null: solo, or the menu background)
+    this.net = this.match ? net : null                       // the RoomNet that carries it
+    this.isAuth = !this.match || !!this.match.host           // the referee runs the rules and the bots (solo: you; online: the host)
+    this.rng = this.match ? mulberry32((this.match.seed ^ 0x5bd1e995) >>> 0) : Math.random   // seeded online: every player gets the same treasure, spawns and skins
+    this.uiPaused = false                                    // online: the pause menu is open (the world keeps running for the others)
+    this.spectating = false                                  // online: out of the round, watching a teammate
+    this.seats = []                                          // the characters players sit in, by id - 1
+    this.me = null                                           // online: the character I own (this.human may be a teammate I am watching)
+    this.root = new THREE.Group()
+    this.agentsGroup = new THREE.Group(); this.root.add(this.agentsGroup)
+    this.lootGroup = new THREE.Group(); this.root.add(this.lootGroup)
+    this.alertGroup = new THREE.Group(); this.root.add(this.alertGroup)
+    this.fx = new Fx(this.root)
+    this.agents = []
+    this.loot = []
+    this.alerts = []
+    this.human = null
+    this.status = demo ? 'demo' : 'intro'
+    this.introT = 3.6
+    this.time = 0
+    this.paused = false
+    this.timeLeft = (settings.minutes || 6) * 60
+    this.stolen = 0
+    this.target = settings.loot || 5
+    this.nextId = 1
+    this.fireCd = 0
+    this.shotRecent = 0
+    this.result = null
+    this.endT = 0
+    this.hudT = 0
+    this.suspTickT = 0
+    this.witnessT = 0
+    this.zoom = 0
+    this.heat = 0
+    this.shots = 0
+    this.stats = { aimNpc: 0, aimThief: 0, misfire: 0, why: {} }
+    this.cam = { yaw: 0, pitchT: world.cfg?.cam?.pitch ?? 0.38, pitchF: 0.05, dist0: world.cfg?.cam?.dist ?? 6.6, fov: 58, pos: new THREE.Vector3(0, 30, 60), look: new THREE.Vector3(), orbit: Math.random() * 6.28 }
+    this.viewDir = new THREE.Vector3(0, 0, 1)
+    this.view = settings.view === 'fps' ? 'fps' : 'tps'      // first / third person
+    this.camFollow = settings.camFollow !== false            // third person: camera swings behind where you're facing
+    this.camIdle = 0                                         // seconds since the player last moved the camera by hand
+    this._follow = 0                                         // how strongly this frame's movement wants the camera to follow
+    this.hover = null                                        // person under the cursor (third person)
+    this.camera = null
+    this._d = new THREE.Vector3()
+    this.hlMats = new Map()
+    this.revealMats = new Map()
+    this.reveal = null                                       // thieves revealed at game over
+    this.hoverRing = mesh(new THREE.TorusGeometry(0.62, 0.07, 6, 24), '#ff3355', { rx: Math.PI / 2, mat: { emissive: '#ff1744', emissiveIntensity: 1.3 }, cast: false, receive: false })
+    this.hoverRing.visible = false; this.root.add(this.hoverRing)
+    this.seatTarget = null
+    this.seatRing = mesh(new THREE.TorusGeometry(0.7, 0.07, 6, 24), '#7be07b', { rx: Math.PI / 2, mat: { emissive: '#3ddc6a', emissiveIntensity: 1.3 }, cast: false, receive: false })
+    this.seatRing.material = this.seatRing.material.clone(); this.seatRing.material.depthTest = false; this.seatRing.renderOrder = 20
+    this.seatRing.visible = false; this.root.add(this.seatRing)
+    this.camPos = new THREE.Vector3()
+    this.setup()
+    if (this.net) this.net.attachGame((from, m) => this.netMessage(from, m))
+  }
+
+  // ------------------------------------------------------------- setup ----
+  setup() {
+    const s = this.settings
+    const posts = world.posts
+    if (!this.demo) {
+      // everything that makes up the shared world (treasure, spawns, names, skins) is drawn from `rng` - seeded online, so everybody gets the same
+      const rng = this.rng
+      const rr = (a, b) => a + rng() * (b - a)
+      const pk = (arr) => arr[Math.floor(rng() * arr.length)]
+      const shuffle = (arr) => { const o = [...arr]; for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [o[i], o[j]] = [o[j], o[i]] } return o }
+      const spots = shuffle(world.lootSpots).slice(0, s.loot)
+      for (const sp of spots) this.addLoot(sp)
+
+      let humanRole = this.match ? null : s.role === 'random' ? pick(['thief', 'police']) : s.role
+      this.humanRole = humanRole
+      const police = [], thieves = []
+      const policeNames = shuffle(POLICE_NAMES)
+      const thiefNames = shuffle(THIEF_NAMES)
+      for (let i = 0; i < s.police; i++) {
+        const sp = world.cfg.policeSpawn(i, s.police)
+        const a = this.makeAgent('police', POLICE_SLUGS[i % 2], sp.x, sp.z, rng)
+        a.name = policeNames[i % policeNames.length]; police.push(a)
+      }
+      for (let i = 0; i < s.thieves; i++) {
+        const ctr = world.cfg.center
+        const p = pk(posts.filter((q) => q.kind !== 'visit' && Math.hypot(q.x - ctr.x, q.z - ctr.z) > 14))
+        const a = this.makeAgent('thief', pk(CIVILIANS), p.x + rr(-1, 1), p.z + rr(-1, 1), rng)
+        a.name = thiefNames[i % thiefNames.length]; thieves.push(a)
+      }
+      if (this.match) this.netSeat(police, thieves)
+      else this.human = humanRole === 'police' ? police[0] : thieves[0]
+      if (this.human) { this.human.human = true; this.human.name = 'You' }
+      this.cam.yaw = this.human ? Math.atan2(world.cfg.center.x - this.human.x, world.cfg.center.z - this.human.z) : 0
+      for (const t of thieves) if (!t.human && !t.remote) this.initThiefBot(t)
+      for (const p of police) if (!p.human && !p.remote) this.initPoliceBot(p)
+      if (this.human) this.human.walkSpeed = 2.0
+      if (this.human?.kind === 'police') this.viewmodel = new Viewmodel()
+      if (this.human) this.hands = new Hands(this.human.kind === 'police' ? '#1c3260' : '#262b3a')
+      input.mode = this.view
+      this.refreshCursor()
+    }
+    // villagers
+    const count = this.demo ? 36 : s.npcs
+    for (let i = 0; i < count; i++) {
+      const p = pick(posts)
+      const a = this.makeAgent('npc', pick(CIVILIANS), p.x + rand(-1.5, 1.5), p.z + rand(-1.5, 1.5))
+      a.name = 'Villager'
+      a.st = 'choose'; a.t = Math.random() * 3
+    }
+    // ensure nobody spawns inside scenery
+    for (const a of this.agents) { resolve(a); a.actor.root.position.set(a.x, 0, a.z) }
+    this.updateMarkers(0)
+  }
+
+  makeAgent(kind, slug, x, z, rng = Math.random) {
+    const actor = new Actor(slug, { scale: kind === 'police' ? 1 : 0.96 + rng() * 0.08 })
+    const a = {
+      id: this.nextId++, kind, slug, human: false, actor, x, z, yaw: rng() * 6.28, speed: 0,
+      alive: true, caught: false, hidden: false, noClip: false, noClipFinal: false,
+      path: [], st: 'choose', t: Math.random() * 2, post: null, dest: null,
+      walkSpeed: 1.65 + rng() * 0.45, idleAnim: rng() < 0.5 ? 'Idle' : 'Idle2', workAnim: null,
+      stealing: false, stealP: 0, stolen: 0, spotted: 0, sprinting: false, emoting: false, working: false,
+      aimT: 0, aimTarget: null, susp: new Map(), carryLeft: 0, stuck: 0, frozenT: 0, name: kind, cooldown: 0,
+      marker: null, speedTarget: 0, owner: null, remote: false, net: null,
+    }
+    actor.root.position.set(x, 0, z)
+    this.agentsGroup.add(actor.root)
+    this.agents.push(a)
+    return a
+  }
+
+  addLoot(spot) {
+    const group = new THREE.Group()
+    group.position.set(spot.x, spot.y, spot.z)
+    const item = buildLootMesh(spot.kind)
+    group.add(item)
+    if (spot.ped) { const ped = pedestal(spot.y); if (ped) group.add(ped) }
+    const marker = buildLootMarker()
+    marker.group.position.y = spot.ring ? 0.02 : -spot.y
+    group.add(marker.group)
+    this.lootGroup.add(group)
+    this.loot.push({ id: this.loot.length, spot, x: spot.x, z: spot.z, group, item, marker, taken: false, claimed: null, bob: Math.random() * 6 })
+  }
+
+  initThiefBot(a) { a.tb = { mode: 'blend', t: rand(2, 6), wait: 0, chk: 0, target: null }; a.walkSpeed = rand(1.7, 2.0) }
+  initPoliceBot(a) { a.pb = { mode: 'choose', t: 0, investigate: null, wait: 0 }; a.walkSpeed = 2.0 }
+
+  // ----------------------------------------------------------- helpers ----
+  viewYaw(a) { return a.human ? this.cam.yaw : (a.vyaw ?? a.yaw) }
+
+  canSee(p, t, range = VIEW_RANGE, half = BOT_FOV_HALF) {
+    if (t.hidden || p.hidden) return false
+    const dx = t.x - p.x, dz = t.z - p.z, d = Math.hypot(dx, dz)
+    if (d > range) return false
+    if (d > 1.5 && Math.abs(wrap(Math.atan2(dx, dz) - this.viewYaw(p))) > half) return false
+    return !segmentBlocked(p.x, p.z, t.x, t.z)
+  }
+
+  livePolice() { return this.agents.filter((a) => a.kind === 'police' && a.alive) }
+  freeThieves() { return this.agents.filter((a) => a.kind === 'thief' && !a.caught && a.alive) }
+
+  // Would a police officer plausibly notice `a` right now? (range / field-of-view are a little wider than the real spotting rule)
+  isSafe(a, range = 30, fov = 1.3) {
+    for (const p of this.livePolice()) {
+      if (p.hidden) continue
+      const d = dist(p, a)
+      if (d > range) continue
+      if (d < 4) return false
+      if (segmentBlocked(p.x, p.z, a.x, a.z)) continue
+      if (Math.abs(wrap(Math.atan2(a.x - p.x, a.z - p.z) - this.viewYaw(p))) < fov) return false
+    }
+    return true
+  }
+
+  toast(text, tone = 'info', icon) { this.cb.toast?.({ id: Math.random(), text, tone, icon }) }
+
+  clearPose(a) {
+    const t = a.actor.target
+    t.lean = t.leanOsc = t.twist = t.head = t.sit = 0
+    a.actor.hold('tool', null)
+    a.workAnim = null
+    a.working = false
+  }
+
+  // ------------------------------------------------------- movement -------
+  setPath(a, x, z, finalNoClip = false, reach = 0.2) {
+    a.path = findPath(a.x, a.z, x, z)
+    a.dest = { x, z }
+    a.reach = reach
+    a.noClipFinal = finalNoClip
+    a.noClip = false
+    a.stuck = 0; a.repaths = 0; a.tripT = 0
+  }
+
+  follow(a, dt, speed) {
+    if (!a.path.length) { a.speed = 0; return true }
+    const w = a.path[0]
+    const dx = w.x - a.x, dz = w.z - a.z, d = Math.hypot(dx, dz)
+    const last = a.path.length === 1
+    if (d < (last ? (a.reach ?? 0.2) : 0.45)) {
+      a.path.shift()
+      if (!a.path.length) { a.speed = 0; return true }
+      return false
+    }
+    const step = Math.min(d, speed * dt)
+    const px = a.x, pz = a.z
+    a.x += (dx / d) * step; a.z += (dz / d) * step
+    a.speed += (speed - a.speed) * Math.min(1, dt * 10)
+    a.yaw = turnToward(a.yaw, Math.atan2(dx, dz), 9 * dt)
+    if (last && a.noClipFinal && d < 0.9) a.noClip = true
+    if (!a.noClip) resolve(a)
+    a.tripT = (a.tripT || 0) + dt
+    // stuck handling: re-plan once or twice, then give the destination up (and as a last resort pop to open ground)
+    if (Math.hypot(a.x - px, a.z - pz) < step * 0.25) {
+      a.stuck += dt
+      if (a.stuck > 1.0 && a.dest) {
+        a.repaths = (a.repaths || 0) + 1
+        if (a.repaths >= 3) {
+          const p = nearestFreePoint(a.x, a.z)
+          a.x = p.x; a.z = p.z; a.path = []; a.speed = 0; a.aborted = true
+          return true
+        }
+        const d2 = a.dest
+        a.path = findPath(a.x, a.z, d2.x + rand(-1.5, 1.5), d2.z + rand(-1.5, 1.5))
+        a.stuck = 0
+      }
+    } else a.stuck = Math.max(0, a.stuck - dt)
+    // hard cap on one trip so nobody walks in circles forever
+    if (a.tripT > 70) { a.path = []; a.speed = 0; a.aborted = true; return true }
+    return false
+  }
+
+  // ------------------------------------------------ civilian behaviour ----
+  releasePost(a) { if (a.post && a.post.occ === a.id) a.post.occ = null; a.post = null }
+
+  pickPost(a) {
+    const cands = world.posts.filter((p) => !p.occ && Math.hypot(p.x - a.x, p.z - a.z) > 4)
+    if (!cands.length) { a.t = 1; a.st = 'wait'; return }
+    let total = 0; const ws = cands.map((p) => { const w = KIND_WEIGHT[p.kind] || 1; total += w; return w })
+    let r = Math.random() * total, post = cands[0]
+    for (let i = 0; i < cands.length; i++) { r -= ws[i]; if (r <= 0) { post = cands[i]; break } }
+    a.post = post; if (post.kind !== 'stroll') post.occ = a.id
+    if (post.kind === 'stroll') {
+      let x = post.x, z = post.z
+      for (let i = 0; i < 6; i++) { const tx = post.x + rand(-2, 2), tz = post.z + rand(-2, 2); if (isFree(tx, tz)) { x = tx; z = tz; break } }
+      this.setPath(a, x, z, false, 1.0)
+    } else this.setPath(a, post.x, post.z, !isFree(post.x, post.z), 0.2)
+    a.st = 'go'
+  }
+
+  arrive(a) {
+    const p = a.post
+    if (!p || a.aborted) { a.aborted = false; this.releasePost(a); a.st = 'choose'; a.speed = 0; return }
+    if (p.kind !== 'stroll') { a.x = p.x; a.z = p.z }
+    a.speed = 0; a.noClip = false
+    a.st = 'work'; a.working = true
+    a.t = rand(p.dur[0], p.dur[1])
+    a.workYaw = p.yaw
+    this.applyPose(a, p.kind, p.seat ?? 0.3)
+    if (p.kind === 'visit') { a.st = 'enter'; a.t = 0.9 }
+  }
+
+  // the body language of a chore (online, also what other players' screens show for a bot at work)
+  applyPose(a, kind, seat = 0.3) {
+    const t = a.actor.target
+    a.workAnim = 'Idle'
+    switch (kind) {
+      case 'chat': a.workAnim = 'Talk'; break
+      case 'browse': a.workAnim = 'Idle2'; t.head = 0.5; break
+      case 'sit': t.sit = 1; a.actor.seatH = seat; break
+      case 'desk': t.sit = 1; a.actor.seatH = seat; t.lean = 0.14; t.leanOsc = 0.05; a.actor.ov.leanFreq = 0.4; t.head = 0.25; break
+      case 'hoe': t.lean = 0.35; t.leanOsc = 0.3; a.actor.ov.leanFreq = 0.7; a.actor.hold('tool', 'hoe'); break
+      case 'chop': t.lean = 0.3; t.leanOsc = 0.38; a.actor.ov.leanFreq = 0.95; a.actor.hold('tool', 'axe'); break
+      case 'draw': t.lean = 0.28; t.leanOsc = 0.25; a.actor.ov.leanFreq = 0.55; a.actor.hold('tool', 'bucket'); break
+      case 'sweep': t.lean = 0.22; t.twist = 0.32; a.actor.ov.twistFreq = 0.8; a.actor.hold('tool', 'broom'); break
+      case 'fish': a.workAnim = 'Idle2'; a.actor.hold('tool', 'rod'); break
+      case 'read': a.workAnim = 'Idle2'; t.head = 0.6; break
+      default: break
+    }
+  }
+
+  endWork(a) {
+    const p = a.post
+    this.clearPose(a)
+    if (p?.kind === 'browse' && Math.random() < 0.6) { a.actor.hold('carry', 'basket'); a.carryLeft = 2 }
+    else if (p?.kind === 'draw') { a.actor.hold('carry', 'bucket'); a.carryLeft = 1 }
+    else if (a.carryLeft > 0 && --a.carryLeft <= 0) a.actor.hold('carry', null)
+    this.releasePost(a)
+    a.st = 'choose'
+  }
+
+  civilThink(a, dt) {
+    switch (a.st) {
+      case 'choose': if (a.kind === 'npc' && Math.random() < 0.14 && this.tryPair(a)) break; this.pickPost(a); break
+      case 'wait': a.t -= dt; a.speed = 0; if (a.t <= 0) a.st = 'choose'; break
+      case 'go': if (this.follow(a, dt, a.walkSpeed)) this.arrive(a); break
+      case 'work':
+        a.speed = 0
+        a.yaw = turnToward(a.yaw, a.workYaw ?? a.yaw, 4 * dt)
+        a.t -= dt
+        if (a.t <= 0) this.endWork(a)
+        break
+      case 'enter':
+        a.speed = 0; a.yaw = turnToward(a.yaw, a.post.yaw, 6 * dt); a.t -= dt
+        if (a.t <= 0) { a.hidden = true; a.actor.root.visible = false; a.t = rand(5, 11); a.st = 'inside' }
+        break
+      case 'inside':
+        a.t -= dt
+        if (a.t <= 0) { a.hidden = false; a.actor.root.visible = true; this.endWork(a) }
+        break
+      case 'meetgo': {
+        const b = a.partner
+        if (!b || !b.alive || b.hidden || !['meetgo', 'meet'].includes(b.st)) { this.endMeet(a); break }
+        if (this.follow(a, dt, a.walkSpeed)) {
+          if (a.aborted) { a.aborted = false; this.endMeet(a); break }
+          a.st = 'meet'; a.speed = 0; a.t = a.meetT; a.workAnim = a.talking ? 'Talk' : 'Idle2'
+        }
+        break
+      }
+      case 'meet': {
+        const b = a.partner
+        if (!b || !b.alive || b.hidden || !['meetgo', 'meet'].includes(b.st) || b.partner !== a) { this.endMeet(a); break }
+        a.speed = 0
+        a.yaw = turnToward(a.yaw, Math.atan2(b.x - a.x, b.z - a.z), 6 * dt)
+        if (b.st === 'meet') {
+          a.t -= dt
+          if (a.id < b.id) { a.talkSwap -= dt; if (a.talkSwap <= 0) { a.talkSwap = rand(2.2, 4); a.talking = !a.talking; b.talking = !a.talking } }
+          a.workAnim = a.talking ? 'Talk' : 'Idle2'
+          a.actor.target.head = a.talking ? 0 : 0.35
+          if (a.t <= 0) this.endMeet(a)
+        }
+        break
+      }
+      case 'freeze':
+        a.speed = 0; a.t -= dt
+        if (a.t <= 0) { a.st = 'choose'; a.frozenT = 0 }
+        break
+      default: a.st = 'choose'
+    }
+  }
+
+  // --------------------------------------------------------- thief bots ----
+  abortThief(a, cool = rand(6, 11)) {
+    const tb = a.tb
+    this.stats.abort = (this.stats.abort || 0) + 1
+    if (tb.target) { tb.target.claimed = null; tb.target = null }
+    a.stealing = false; a.stealP = 0
+    a.actor.target.steal = 0
+    tb.mode = 'blend'; tb.t = cool; a.st = 'choose'; a.path = []
+  }
+
+  thiefBotThink(a, dt) {
+    const tb = a.tb
+    switch (tb.mode) {
+      case 'blend':
+        this.civilThink(a, dt)
+        tb.t -= dt
+        if (tb.t <= 0 && a.st !== 'enter' && a.st !== 'inside') {
+          const options = this.loot.filter((l) => !l.taken && !l.claimed)
+          if (!options.length) { tb.t = 5; break }
+          options.sort((l1, l2) => Math.hypot(l1.x - a.x, l1.z - a.z) - Math.hypot(l2.x - a.x, l2.z - a.z))
+          const l = options[Math.random() < 0.3 && options.length > 1 ? 1 : 0]
+          l.claimed = a.id; tb.target = l
+          this.clearPose(a); this.releasePost(a)
+          this.setPath(a, l.x, l.z, false)
+          a.path.pop()                                 // stop beside it, not inside the stall
+          if (!a.path.length) a.path = [{ x: a.x, z: a.z }]
+          tb.mode = 'approach'; tb.wait = 0; tb.chk = 0; a.st = 'hunt'; this.stats.hunts = (this.stats.hunts || 0) + 1
+        }
+        break
+      case 'approach': {
+        const l = tb.target
+        if (!l || l.taken) { this.abortThief(a, 3); break }
+        const arrived = this.follow(a, dt, a.walkSpeed)
+        if (a.aborted) { a.aborted = false; this.abortThief(a, rand(2, 4)); break }
+        tb.chk -= dt
+        const dl = Math.hypot(l.x - a.x, l.z - a.z)
+        if (tb.chk <= 0) {
+          tb.chk = 0.35
+          if (dl > 6 && !this.isSafe(a, 24, 1.05)) { this.abortThief(a, rand(4, 8)); break }
+        }
+        if (arrived || dl < STEAL_REACH - 0.5) {
+          a.speed = 0
+          if (!this.canReachLoot(a, l)) { tb.wait += dt; if (tb.wait > 8) this.abortThief(a, rand(2, 4)) }
+          else if (this.isSafe(a, 28, 1.15)) { tb.mode = 'steal'; a.stealP = 0; a.stealing = true; tb.chk = 0 }
+          else { tb.wait += dt; if (tb.wait > 6) this.abortThief(a, rand(3, 6)) }
+        }
+        break
+      }
+      case 'steal': {
+        const l = tb.target
+        if (!l || l.taken) { this.abortThief(a, 3); break }
+        a.speed = 0
+        a.yaw = turnToward(a.yaw, Math.atan2(l.x - a.x, l.z - a.z), 8 * dt)
+        a.actor.ov.stealDir.set(Math.sin(a.yaw), 0, Math.cos(a.yaw)); a.actor.target.steal = 1
+        a.stealP += dt / STEAL_TIME
+        tb.chk -= dt
+        if (tb.chk <= 0) { tb.chk = 0.3; if (a.stealP < 0.8 && !this.isSafe(a, 25, 1.1)) { this.abortThief(a, rand(4, 8)); break } }
+        if (a.stealP >= 1) { this.completeSteal(a, l); tb.target = null; tb.mode = 'blend'; tb.t = rand(5, 11); a.st = 'choose'; a.stealing = false; a.stealP = 0; a.actor.target.steal = 0 }
+        break
+      }
+      default: tb.mode = 'blend'
+    }
+  }
+
+  // -------------------------------------------------------- police bots ----
+  policeBotThink(a, dt) {
+    const pb = a.pb
+    a.cooldown = Math.max(0, a.cooldown - dt)
+    if (pb.mode === 'aim') {
+      const tgt = a.aimTarget
+      a.speed = 0
+      if (!tgt || tgt.hidden || tgt.caught || (tgt.kind !== 'thief' && !tgt.alive)) { pb.mode = 'choose'; a.actor.target.aim = 0; a.actor.hold('gun', null); return }
+      a.yaw = turnToward(a.yaw, Math.atan2(tgt.x - a.x, tgt.z - a.z), 10 * dt)
+      a.actor.target.aim = 1
+      a.actor.hold('gun', 'gun')
+      a.actor.ov.aimDir.set(tgt.x - a.x, 0, tgt.z - a.z)
+      a.aimT -= dt
+      if (a.aimT <= 0) {
+        let victim = tgt
+        if (tgt.kind === 'npc') { this.stats.aimNpc++; this.stats.why[a.aimWhy] = (this.stats.why[a.aimWhy] || 0) + 1 } else this.stats.aimThief++
+        if (Math.random() < 0.12) {      // gut-feeling mistake: pick someone standing near the suspect
+          const near = this.agents.filter((o) => o.kind === 'npc' && o.alive && !o.hidden && dist(o, tgt) < 4.5)
+          if (near.length) { victim = pick(near); this.stats.misfire++ }
+        }
+        this.botShoot(a, victim)
+        a.cooldown = 3; a.susp.clear()
+        pb.mode = 'choose'; a.actor.target.aim = 0; a.actor.hold('gun', null)
+      }
+      return
+    }
+    switch (pb.mode) {
+      case 'choose': {
+        let dest
+        if (pb.investigate) { dest = pb.investigate; pb.investigate = null }
+        else {
+          const p = pick(world.posts.filter((q) => q.kind !== 'visit' && q.kind !== 'sit'))
+          dest = { x: p.x + rand(-2, 2), z: p.z + rand(-2, 2) }
+        }
+        if (!isFree(dest.x, dest.z)) dest = { x: dest.x * 0.9, z: dest.z * 0.9 }
+        this.setPath(a, dest.x, dest.z, false, 1.2)
+        pb.mode = 'go'
+        break
+      }
+      case 'go':
+        if (this.follow(a, dt, a.walkSpeed + 0.2)) { a.aborted = false; pb.mode = 'scan'; pb.t = rand(3, 6); pb.base = a.yaw }
+        break
+      case 'scan':
+        a.speed = 0; pb.t -= dt
+        a.yaw = turnToward(a.yaw, pb.base + Math.sin(this.time * 1.0 + a.id) * 1.1, 2.4 * dt)
+        a.actor.target.head = 0.5
+        if (pb.t <= 0) { pb.mode = 'choose'; a.actor.target.head = 0 }
+        break
+      default: pb.mode = 'choose'
+    }
+  }
+
+  botShoot(p, victim) {
+    this.shots++
+    sfx.shot()
+    this.muzzle(p)
+    this.fx.line(new THREE.Vector3(p.x, 1.3, p.z), new THREE.Vector3(victim.x, 1.1, victim.z))
+    this.netShotFx(p, victim.x, 1.1, victim.z)
+    this.shootNearby(p)
+    this.resolveShot(p, victim)
+  }
+
+  muzzle(p) {
+    const dx = Math.sin(p.yaw), dz = Math.cos(p.yaw)
+    this.fx.burst(p.x + dx * 0.9, 1.3, p.z + dz * 0.9, '#ffe9a0', 8, 2.2, 1.4)
+  }
+
+  // Everybody nearby flinches and freezes when a gun goes off.
+  shootNearby(p) {
+    for (const o of this.agents) {
+      if (o === p || o.kind === 'police' || !o.alive || o.hidden || o.human || o.caught || o.remote) continue
+      if (o.kind === 'thief' && o.tb && (o.tb.mode === 'steal')) continue
+      if (dist(o, p) < 16 && ['go', 'work', 'choose', 'wait', 'meetgo', 'meet'].includes(o.st)) {
+        this.clearPose(o); this.releasePost(o)
+        o.st = 'freeze'; o.t = rand(1.6, 3); o.speed = 0; o.path = []
+        o.yaw = Math.atan2(p.x - o.x, p.z - o.z)
+      }
+    }
+  }
+
+  // ------------------------------------------------------------- rules ----
+  resolveShot(shooter, target) {
+    if (this.status === 'ended' && !this.demo) return
+    const guest = this.net && !this.isAuth                    // online guests only ask: the host rules on every shot
+    if (target.kind === 'thief') {
+      if (guest) this.net.toHost({ t: 'in', k: 'shot', s: shooter.id, tgt: target.id })
+      else this.catchThief(target, shooter, 'shot')
+    } else if (target.kind === 'npc') {
+      target.alive = false; target.speed = 0; this.clearPose(target); this.releasePost(target)
+      target.actor.target.fall = 1; target.actor.frozen = false
+      this.fx.burst(target.x, 1.0, target.z, '#ff7a90', 12, 3)
+      if (guest) this.net.toHost({ t: 'in', k: 'shot', s: shooter.id, npc: true })
+      else this.eliminatePolice(shooter, 'innocent')
+    }
+  }
+
+  // ------------------------------------------- teammates take over ----------
+  // When the player's thief is caught (or the player's officer is out) and a teammate is still in the game, only that
+  // character is out — control passes to the nearest teammate. The round only ends when nobody on the team is left.
+  pickTeammate(from) {
+    const pool = this.agents.filter((a) => a !== from && a.kind === from.kind && a.alive && !a.caught)
+    if (!pool.length) return null
+    pool.sort((p, q) => dist(from, p) - dist(from, q))
+    return pool[0]
+  }
+
+  switchHuman(from, to) {
+    from.human = false; from.sitting = false; from.emoting = false; from.stealing = false
+    this.cancelSeat(from); if (from.seat) { if (from.seat.occ === from.id) from.seat.occ = null; from.seat = null }
+    from.actor.root.visible = true
+    from.name = from.kind === 'thief' ? 'You (caught)' : 'You (out)'
+    // the teammate stops whatever the bot was doing
+    if (to.partner) { const o = to.partner; this.endMeet(to); if (o.partner === to) this.endMeet(o) }
+    this.clearPose(to); this.releasePost(to)
+    if (to.tb?.target) { to.tb.target.claimed = null; to.tb.target = null }
+    if (to.tb) to.tb.mode = 'blend'
+    if (to.pb) to.pb.mode = 'choose'
+    to.actor.target.steal = 0; to.actor.target.aim = 0; to.actor.hold('gun', null)
+    to.path = []; to.speed = 0; to.stealing = false; to.stealP = 0; to.noClip = false; to.aborted = false
+    to.hidden = false; to.actor.root.visible = true
+    if (to.st === 'inside' || to.st === 'enter') to.st = 'choose'
+    to.botName = to.name; to.name = 'You'; to.human = true; to.walkSpeed = 2.0
+    this.human = to
+    this.setHover(null); this.seatTarget = null
+    this.heat = 0; this.fireCd = 0.6
+    this.camIdle = 0
+    this.cam.yaw = to.yaw
+    this.cb.swap?.(to.botName, from.kind)
+    sfx.pop()
+  }
+
+  catchThief(t, by, how) {
+    if (t.caught) return
+    if (this.net && !this.isAuth) return                      // online, only the host rules on a catch
+    this.netEmit({ k: 'catch', s: t.id, by: by.id, how })
+    this.applyCatch(t, by, how)
+  }
+
+  applyCatch(t, by, how) {
+    if (t.caught) return
+    t.caught = true; t.stealing = false; t.stealP = 0; t.speed = 0; t.path = []
+    this.clearPose(t); this.releasePost(t)
+    t.actor.target.steal = 0; t.actor.target.surrender = 1
+    t.actor.hold('carry', null)
+    if (t.tb?.target) { t.tb.target.claimed = null }
+    this.fx.burst(t.x, 1.6, t.z, '#ffd23f', 22, 4, 1.3); this.fx.ring(t.x, t.z, '#ff7aa8', 5, 1)
+    sfx.busted()
+    const witness = how === 'witness'
+    const bn = by?.name || 'An officer'
+    this.toast(witness ? `${bn === 'You' ? 'You' : bn} caught ${t.name === 'You' ? 'you' : t.name} red-handed!` : `${bn === 'You' ? 'You' : bn} shot ${t.name === 'You' ? 'you' : t.name}!`, 'good', 'sword')
+    if (t.human) {
+      if (this.net) this.beginSpectate(t)                      // online: you watch a teammate; the host ends the round when nobody is left
+      else {
+        const next = this.pickTeammate(t)
+        if (next) { this.toast(`You were caught! Now playing as ${next.name}`, 'bad', 'warningCircle'); this.switchHuman(t, next) }
+        else this.finishHuman('Caught', witness ? `${bn} saw you stealing!` : `${bn} caught you!`)
+      }
+    }
+    if (this.net ? this.isAuth : !t.human) this.checkEnd()
+  }
+
+  eliminatePolice(p, why) {
+    if (!p.alive) return
+    if (this.net && !this.isAuth) return
+    this.netEmit({ k: 'elim', s: p.id, why })
+    this.applyEliminate(p, why)
+  }
+
+  applyEliminate(p, why) {
+    if (!p.alive) return
+    p.alive = false; p.speed = 0; p.path = []; this.clearPose(p)
+    p.actor.target.aim = 0; p.actor.hold('gun', null); p.actor.target.fall = 1
+    this.fx.burst(p.x, 1.2, p.z, '#ffffff', 16, 3.4)
+    sfx.lose()
+    this.toast(p.human ? 'You shot an innocent villager!' : `${p.name} shot an innocent villager and is out!`, 'bad', 'warningCircle')
+    if (p.human) {
+      if (this.net) this.beginSpectate(p)
+      else {
+        const next = this.pickTeammate(p)
+        if (next) { this.toast(`You're out! Now playing as ${next.name}`, 'bad', 'warningCircle'); this.switchHuman(p, next) }
+        else this.finishHuman('Oh no!', 'You shot an innocent villager. The village chased you out of town.')
+      }
+    }
+    if (this.net ? this.isAuth : !p.human) this.checkEnd()
+  }
+
+  // a theft. Online the host decides (a guest only asks); everybody then shows the same thing, including where the alert ring is
+  completeSteal(a, l) {
+    if (l.taken) return
+    if (this.net && !this.isAuth) { this.net.toHost({ t: 'in', k: 'steal', s: a.id, l: l.id }); return }
+    let alert = null
+    if (this.settings.alerts) { const ang = Math.random() * 6.28, r = Math.random() * 7; alert = { x: r2(l.x + Math.cos(ang) * r), z: r2(l.z + Math.sin(ang) * r) } }
+    this.netEmit({ k: 'steal', s: a.id, l: l.id, al: alert })
+    this.applySteal(a, l, alert)
+  }
+
+  applySteal(a, l, alert) {
+    if (l.taken) return
+    l.taken = true; l.group.visible = false; l.claimed = null
+    this.stolen++; a.stolen++
+    this.fx.burst(l.x, l.spot.y + 0.5, l.z, '#ffd23f', 20, 3.6, 1.2); this.fx.ring(l.x, l.z, '#ffe27a', 4, 0.9)
+    sfx.steal()
+    const mine = this.human?.kind === 'thief'
+    if (a.human) this.toast(`You swiped the ${l.spot.name}!`, 'good', lootIcons[l.spot.kind])
+    else if (mine) this.toast(`${a.name} swiped the ${l.spot.name}!`, 'good', lootIcons[l.spot.kind])
+    if (alert) {
+      const al = { x: alert.x, z: alert.z, t: 14, max: 14, zone: l.spot.zone, r: 10 }
+      this.alerts.push(al)
+      const mesh2 = mesh(new THREE.TorusGeometry(al.r, 0.14, 6, 40), '#ff5a7a', { rx: Math.PI / 2, y: 0.25, mat: { emissive: '#ff2d55', emissiveIntensity: 0.9, transparent: true, opacity: 0.8 }, cast: false, receive: false })
+      mesh2.position.x = al.x; mesh2.position.z = al.z
+      this.alertGroup.add(mesh2); al.mesh = mesh2
+      if (this.human?.kind === 'police') { this.toast(`Something went missing near the ${l.spot.zone}!`, 'bad', 'warningCircle'); sfx.alert() }
+      for (const p of this.livePolice()) if (!p.human && p.pb && Math.random() < 0.75) { p.pb.investigate = { x: al.x, z: al.z }; if (p.pb.mode !== 'aim') p.pb.mode = 'choose' }
+    }
+    if (this.isAuth) this.checkEnd()
+  }
+
+  checkEnd() {
+    if (this.status === 'ended' || this.demo) return
+    if (this.stolen >= this.target) return this.finish('thieves', 'The treasure is gone — every last piece!')
+    if (this.livePolice().length === 0) return this.finish('thieves', 'No officers left to chase them.')
+    if (this.freeThieves().length === 0) return this.finish('police', 'Every thief has been caught.')
+  }
+
+  finishHuman(title, reason) {
+    // the human is out; decide the team result
+    const h = this.human
+    const winner = h.kind === 'thief' ? 'police' : 'thieves'
+    this.finish(winner, reason, title)
+  }
+
+  finish(winner, reason, title) {
+    if (this.status === 'ended') return
+    if (this.net && !this.isAuth) return                      // online, the host calls the end
+    this.netEmit({ k: 'end', winner, reason, title: title || null })
+    this.applyEnd(winner, reason, title)
+    this.net?.roundEnded()                                    // the room opens up again for the next round
+  }
+
+  applyEnd(winner, reason, title) {
+    if (this.status === 'ended') return
+    this.status = 'ended'; this.endT = 0
+    const youWon = this.human ? (this.human.kind === 'thief' ? winner === 'thieves' : winner === 'police') : false
+    this.result = {
+      winner, reason, youWon, title: title || (youWon ? 'You win!' : 'Game over'),
+      role: this.human?.kind, stolen: this.stolen, target: this.target,
+      timeUsed: Math.round((this.settings.minutes * 60) - this.timeLeft), shots: this.shots,
+      thievesFree: this.freeThieves().length, policeLeft: this.livePolice().length,
+    }
+    this.result.thieves = this.agents.filter((a) => a.kind === 'thief').map((a) => ({ name: a.human ? 'You' : a.name, caught: !!a.caught }))
+    if (youWon) sfx.win(); else if (!title) sfx.lose()
+    this.revealThieves()
+    this._endTimer = setTimeout(() => this.cb.end?.(this.result), 3200)     // ~3 s to look at where the thieves are before the card appears
+  }
+
+  // ------------------------------------------------------------- doors -------
+  // Villagers and bots open the door of the house they are heading into; the player opens doors with E.
+  canReachLoot(a, l) {
+    if (!l.spot.inside) return true
+    const h = world.houses[l.spot.house]
+    return !!h && (h.doorObj.open || h.inside(a.x, a.z))
+  }
+
+  updateDoors(dt) {
+    for (const d of world.doors) {
+      d.t = Math.max(0, d.t - dt)
+      let near = false
+      for (const a of this.agents) {
+        if (a.hidden || !a.alive) continue
+        const dd = Math.hypot(a.x - d.x, a.z - d.z)
+        if (dd < 1.5) near = true
+        if (!a.human && a.net !== 'human' && a.speed > 0.4 && !d.open) {            // anybody walking up to a closed door opens it (online players press E themselves)
+          const dx = a.x - d.x, dz = a.z - d.z, cs = Math.cos(d.yaw), sn = Math.sin(d.yaw)
+          const lx = dx * cs - dz * sn, lz = dx * sn + dz * cs
+          if (Math.abs(lx) < 1.3 && Math.abs(lz) < 2.2 && (Math.sin(a.yaw) * -dx + Math.cos(a.yaw) * -dz) > 0.2) this.setDoor(d, true, 3.5, a.net === 'bot' && this.isAuth)
+        }
+        if (a.human || a.net === 'human' || dd > 3.0) continue
+        const going = a.post && a.post.house === d.house || (a.tb && a.tb.target && a.tb.target.spot.house === d.house && (a.tb.mode === 'approach' || a.tb.mode === 'steal'))
+        if (going && !d.open) this.setDoor(d, true, 4, a.net === 'bot' && this.isAuth)
+        else if (going) d.t = Math.max(d.t, 2)
+      }
+      if (d.open && d.t <= 0 && !near) this.setDoor(d, false)
+    }
+    // the player is inside a house?
+    const h = this.human
+    let idx = -1
+    if (h && !this.demo) for (const hs of world.houses || []) if (hs.inside && hs.inside(h.x, h.z)) { idx = hs.index; break }
+    this.insideIdx = idx
+  }
+
+  setDoor(d, open, hold = 0, share = false) {
+    if (d.open === open) return
+    d.open = open; d.t = hold
+    if (share) this.net?.bcast({ t: 'door', d: d.id, open, hold })        // online: the others see the door move too
+    const h = this.human
+    if (h && Math.hypot(h.x - d.x, h.z - d.z) < 14) sfx.door()
+  }
+
+  nearestDoor(a, range) {
+    let best = null, bd = range
+    for (const d of world.doors) { const dd = Math.hypot(d.x - a.x, d.z - a.z); if (dd < bd) { bd = dd; best = d } }
+    return best ? { d: best, dist: bd } : null
+  }
+
+  // ---------------------------------------------------------- human -------
+  humanUpdate(a, dt) {
+    const k = input.keys
+    const playing = this.status === 'playing'
+    const held = (c) => k.has(c)
+    if (!playing || this.uiPaused) { a.speed *= 0.8; input.lmbPressed = false; if (this.uiPaused) { a.stealing = false; a.emoting = false; a.actor.target.steal = 0 } return }
+    if (a.caught || !a.alive) return
+
+    const fps = this.view === 'fps'
+    this._follow = 0
+    const fx = (held('KeyW') ? 1 : 0) - (held('KeyS') ? 1 : 0)
+    const rx = (held('KeyD') ? 1 : 0) - (held('KeyA') ? 1 : 0)
+    const cy = this.cam.yaw
+    let mx = Math.sin(cy) * fx - Math.cos(cy) * rx
+    let mz = Math.cos(cy) * fx + Math.sin(cy) * rx
+    const ml = Math.hypot(mx, mz)
+    if (ml > 0) { mx /= ml; mz /= ml }
+    const wantRun = held('ShiftLeft') || held('ShiftRight')
+
+    const cPress = consume('KeyC')
+    if (cPress) {
+      if (a.sitting) this.standUp(a)
+      else if (a.seatGo) this.cancelSeat(a)
+      else if (!a.stealing) { if (this.seatTarget) this.startSit(a, this.seatTarget); else if (ml === 0) { a.sitting = true; a.actor.seatH = 0.3 } }
+    }
+    if (a.sitting && ml > 0) this.standUp(a)                // moving stands you back up
+    if (a.seatGo) {                                         // walking to the chosen seat by itself
+      if (ml > 0 || a.stealing) this.cancelSeat(a)
+      else {
+        const done = this.follow(a, dt, a.walkSpeed)
+        a.sprinting = false
+        if (done) {
+          const sd = a.seatGo
+          if (a.aborted) this.cancelSeat(a)
+          else { a.x = sd.x; a.z = sd.z; a.yaw = sd.yaw ?? a.yaw; a.speed = 0; a.noClip = false; a.sitting = true; a.seat = sd; a.seatGo = null; a.actor.seatH = sd.seat ?? 0.3 }
+        }
+        a.actor.target.sit = a.sitting ? 1 : 0
+        this.prompt = null
+        return
+      }
+    }
+    a.emoting = held('KeyQ') && ml === 0 && !a.sitting       // chat (everyone can)
+    a.actor.target.sit = a.sitting ? 1 : 0
+    const ePress = consume('KeyE')
+    // --- steal
+    a.stealing = false
+    this.prompt = null
+    if (a.kind === 'thief' && !a.sitting) {
+      let near = null, nd = STEAL_REACH
+      for (const l of this.loot) { if (l.taken || !this.canReachLoot(a, l)) continue; const d = Math.hypot(l.x - a.x, l.z - a.z); if (d < nd) { nd = d; near = l } }
+      this.nearLoot = near
+      const dn = this.nearestDoor(a, 2.4)
+      if (near && dn && dn.dist < Math.min(nd - 0.2, 2.0) && !a.stealing) near = null            // standing at a door: E is for the door
+      if (near) {
+        this.prompt = { text: `Hold E to steal the ${near.spot.name}`, key: 'E' }
+        if (held('KeyE')) {
+          a.stealing = true
+          a.stealP += dt / STEAL_TIME
+          a.yaw = turnToward(a.yaw, Math.atan2(near.x - a.x, near.z - a.z), 10 * dt)
+          a.actor.ov.stealDir.set(Math.sin(a.yaw), 0, Math.cos(a.yaw))
+          if (a.stealP >= 1) { this.completeSteal(a, near); a.stealP = 0; a.stealing = false }
+        }
+      }
+      if (!a.stealing) a.stealP = Math.max(0, a.stealP - dt * 2)
+      a.actor.target.steal = a.stealing ? 1 : 0
+    }
+    // doors: press E next to one to open or close it
+    if (!a.stealing && !this.prompt && !a.sitting) {
+      const dn = this.nearestDoor(a, 2.4)
+      if (dn) {
+        const d = dn.d
+        this.prompt = { text: d.open ? 'Close the door' : 'Open the door', key: 'E' }
+        if (ePress) { if (d.open) { if (Math.hypot(a.x - d.x, a.z - d.z) > 1.0) this.setDoor(d, false, 0, true) } else this.setDoor(d, true, 12, true) }
+      }
+    }
+
+    const locked = a.stealing || a.emoting || a.sitting
+    const wantSpeed = locked || ml === 0 ? 0 : wantRun ? RUN : a.walkSpeed
+    a.sprinting = wantSpeed === RUN
+    a.speed += (wantSpeed - a.speed) * Math.min(1, dt * 12)
+    if (a.speed > 0.05 && ml > 0 && !locked) {
+      const bx = a.x, bz = a.z
+      a.x += mx * a.speed * dt; a.z += mz * a.speed * dt
+      resolve(a)
+      // safety net: holding a direction but going nowhere (wedged between scenery) -> ease out to the nearest open ground
+      a.wedge = Math.hypot(a.x - bx, a.z - bz) < a.speed * dt * 0.25 ? (a.wedge || 0) + dt : 0
+      if (a.wedge > 0.7) {
+        a.wedge = 0
+        const q = nearestFreePoint(a.x, a.z)
+        if (Math.hypot(q.x - a.x, q.z - a.z) < 3) { a.x = q.x; a.z = q.z; this.fx.burst(a.x, 0.6, a.z, '#ffffff', 6, 1.6, 0.8) }
+      }
+      if (!fps && !(a.kind === 'police' && this.shotRecent > 0)) a.yaw = turnToward(a.yaw, Math.atan2(mx, mz), 12 * dt)
+    }
+    if (fps) a.yaw = cy                       // the body follows your view
+    else if (ml > 0 && !locked && !(a.kind === 'police' && this.shotRecent > 0)) this._follow = Math.max(0, fx)   // walking forward: the camera may follow
+
+    if (!this.prompt && !a.stealing) {
+      if (a.sitting) this.prompt = { text: 'Stand up', key: 'C' }
+      else if (this.seatTarget) this.prompt = { text: 'Sit here', key: 'C' }
+    }
+    // --- police: aim + fire
+    if (a.kind === 'police') {
+      this.fireCd = Math.max(0, this.fireCd - dt)
+      this.shotRecent = Math.max(0, this.shotRecent - dt)
+      const aiming = !fps && this.shotRecent > 0               // third person: raise the pistol briefly after a shot
+      a.actor.target.aim = aiming ? 1 : 0
+      a.actor.hold('gun', aiming ? 'gun' : null)
+      const key = consume('KeyF')
+      const click = input.lmbPressed
+      input.lmbPressed = false
+      if (a.sitting && (key || click)) a.sitting = false      // stand up to shoot
+      if (fps) { if (this.fireCd <= 0 && (key || (click && input.locked))) this.humanFire(a) }
+      else if (this.fireCd <= 0 && (key || click)) { if (this.hover) this.tpsFire(a, this.hover); else this.tpsMiss(a) }
+    } else {
+      if (input.lmbPressed && this.seatTarget && !a.sitting && !a.stealing) this.startSit(a, this.seatTarget)     // thieves can just click a seat
+      input.lmbPressed = false
+    }
+  }
+
+  // ---- third person: free cursor. Hover a person and they light up; click and you auto-aim and shoot them.
+  updateHover() {
+    const h = this.human
+    let target = null
+    if (h && h.kind === 'police' && h.alive && !this.spectating && this.view === 'tps' && this.status === 'playing' && !this.paused && this.camera) {
+      const o = this.camera.position
+      const d = this._d.set(0, 0, 0.5).unproject(this.camera).sub(o).normalize()            // the centre of the screen: where the crosshair is
+      let best = 0.85
+      for (const x of this.agents) {
+        if (x === h || x.kind === 'police' || x.hidden || (x.kind === 'npc' && !x.alive) || (x.kind === 'thief' && x.caught)) continue
+        const gy = groundHeight(x.x, x.z)
+        for (const hy of [0.95, 1.55]) {                         // chest and head: distance from the cursor ray
+          const px = x.x - o.x, py = gy + hy - o.y, pz = x.z - o.z
+          const t = px * d.x + py * d.y + pz * d.z
+          if (t < 0 || t > 110) continue
+          const ex = px - d.x * t, ey = py - d.y * t, ez = pz - d.z * t
+          const dd = Math.sqrt(ex * ex + ey * ey + ez * ez)
+          if (dd < best && Math.hypot(x.x - h.x, x.z - h.z) <= MAX_SHOT_RANGE && !segmentBlocked(h.x, h.z, x.x, x.z)) { best = dd; target = x }
+        }
+      }
+    }
+    this.setHover(target)
+    if (this.hover) {
+      const x = this.hover
+      this.hoverRing.position.set(x.x, groundHeight(x.x, x.z) + 0.07, x.z)
+      this.hoverRing.scale.setScalar(1 + Math.sin(this.time * 8) * 0.07)
+      const pulse = 0.7 + 0.3 * Math.sin(this.time * 9)
+      for (const m of this.hlMats.values()) m.emissiveIntensity = pulse
+    }
+  }
+
+  // ---------------------------------------------------------- seats ----------
+  // Look at a chair, stool, bench, couch or log: it lights up. Press C (or click, as a thief) and your character walks over and sits.
+  updateSeat() {
+    const h = this.human
+    let target = null
+    if (h && !this.demo && this.status === 'playing' && !this.paused && this.camera && !h.sitting && !h.seatGo && h.alive && !this.spectating) {
+      const o = this.camera.position
+      const d = this._d.set(0, 0, 0.5).unproject(this.camera).sub(o).normalize()
+      let best = 1e9
+      for (const p of world.posts) {
+        if ((p.kind !== 'sit' && p.kind !== 'desk') || (p.occ && p.occ !== h.id)) continue
+        if (Math.hypot(p.x - h.x, p.z - h.z) > 16) continue
+        const px = p.x - o.x, py = groundHeight(p.x, p.z) + 0.5 - o.y, pz = p.z - o.z
+        const t = px * d.x + py * d.y + pz * d.z
+        if (t < 0 || t > 60) continue
+        const ex = px - d.x * t, ey = py - d.y * t, ez = pz - d.z * t
+        const dd = Math.sqrt(ex * ex + ey * ey + ez * ez)
+        if (dd < 0.9 + t * 0.04 && dd < best) { best = dd; target = p }
+      }
+    }
+    this.seatTarget = target
+    this.seatRing.visible = !!target
+    if (target) {
+      this.seatRing.position.set(target.x, groundHeight(target.x, target.z) + 0.08, target.z)
+      this.seatRing.scale.setScalar(1 + Math.sin(this.time * 7) * 0.08)
+    }
+  }
+
+  startSit(a, seat) {
+    if (a.sitting) this.standUp(a)
+    if (a.seatGo && a.seatGo.occ === a.id) a.seatGo.occ = null
+    seat.occ = a.id                                         // reserved: villagers won't take it
+    a.seatGo = seat
+    this.setPath(a, seat.x, seat.z, !isFree(seat.x, seat.z), 0.3)
+    sfx.pop()
+  }
+
+  cancelSeat(a) {
+    if (a.seatGo && a.seatGo.occ === a.id) a.seatGo.occ = null
+    a.seatGo = null; a.path = []; a.noClip = false; a.aborted = false
+  }
+
+  standUp(a) {
+    a.sitting = false
+    if (a.seat) { if (a.seat.occ === a.id) a.seat.occ = null; a.seat = null }
+  }
+
+  // third person: a shot with nobody under the crosshair just goes down range
+  tpsMiss(p) {
+    this.fireCd = FIRE_COOLDOWN; this.shotRecent = 1.2; this.shots++
+    sfx.shot()
+    const gy = groundHeight(p.x, p.z)
+    p.yaw = Math.atan2(this.viewDir.x, this.viewDir.z)
+    p.actor.ov.aimDir.copy(this.viewDir)
+    p.actor.target.aim = 1; p.actor.hold('gun', 'gun')
+    const muzzle = new THREE.Vector3(p.x + Math.sin(p.yaw) * 0.8, gy + 1.3, p.z + Math.cos(p.yaw) * 0.8)
+    const end = this.camPos.clone().addScaledVector(this.viewDir, 45)
+    this.fx.burst(muzzle.x, muzzle.y, muzzle.z, '#ffe9a0', 8, 2.2, 1.4)
+    this.fx.line(muzzle, end)
+    this.netShotFx(p, end.x, end.y, end.z)
+    this.shootNearby(p)
+  }
+
+  setHover(t) {
+    if (t === this.hover) return
+    if (this.hover) this.applyHighlight(this.hover, false)
+    this.hover = t
+    if (t) this.applyHighlight(t, true)
+    this.hoverRing.visible = !!t
+    this.refreshCursor()
+  }
+
+  applyHighlight(agent, on) {
+    agent.actor.model.traverse((o) => {
+      if (!o.isMesh) return
+      if (on) {
+        o.userData.origMat = o.userData.origMat || o.material
+        let m = this.hlMats.get(o.userData.origMat.uuid)
+        if (!m) { m = o.userData.origMat.clone(); m.emissive = new THREE.Color('#ff2a55'); this.hlMats.set(o.userData.origMat.uuid, m) }
+        o.material = m
+      } else if (o.userData.origMat) o.material = o.userData.origMat
+    })
+  }
+
+  refreshCursor() {
+    const h = this.human
+    setCursor('default')
+  }
+
+  // quiet = changing it from the pause menu: don't grab the mouse yet (Resume does that)
+  setView(v, quiet = false) {
+    if (!this.human || this.demo || this.status === 'ended' || v === this.view) return
+    this.view = v
+    this.setHover(null)
+    if (quiet) input.mode = v; else setViewMode(v)
+    this.refreshCursor()
+    this.cb.view?.(v)
+    sfx.pop()
+  }
+
+  toggleView() { this.setView(this.view === 'fps' ? 'tps' : 'fps') }
+
+  tpsFire(p, t) {
+    this.fireCd = FIRE_COOLDOWN; this.shotRecent = 1.6; this.shots++
+    const dx = t.x - p.x, dz = t.z - p.z
+    p.yaw = Math.atan2(dx, dz)                                   // auto-aim: turn to face the target...
+    p.actor.ov.aimDir.set(dx, -0.3, dz).normalize()
+    p.actor.target.aim = 1; p.actor.hold('gun', 'gun')            // raise the pistol right now, even if this shot ends the round
+    sfx.shot()
+    const gy = groundHeight(p.x, p.z)
+    const muzzle = new THREE.Vector3(p.x + Math.sin(p.yaw) * 0.8, gy + 1.3, p.z + Math.cos(p.yaw) * 0.8)
+    this.fx.burst(muzzle.x, muzzle.y, muzzle.z, '#ffe9a0', 8, 2.2, 1.4)
+    this.fx.line(muzzle, new THREE.Vector3(t.x, groundHeight(t.x, t.z) + 1.0, t.z))
+    this.netShotFx(p, t.x, groundHeight(t.x, t.z) + 1.0, t.z)
+    this.shootNearby(p)
+    this.resolveShot(p, t)                                       // ...and the shot always lands on who you picked
+  }
+
+  humanFire(p) {
+    this.fireCd = FIRE_COOLDOWN; this.shotRecent = 1.6; this.shots++
+    sfx.shot()
+    const o = this.camPos, d = this.viewDir
+    const muzzle = new THREE.Vector3(p.x + Math.sin(p.yaw) * 0.7, 1.35, p.z + Math.cos(p.yaw) * 0.7)
+    if (this.viewmodel && this.view === 'fps') { this.viewmodel.kick(); this.camera?.updateMatrixWorld(true); this.viewmodel.flash.getWorldPosition(muzzle) }
+    this.fx.burst(muzzle.x, muzzle.y, muzzle.z, '#ffe9a0', 8, 2.2, 1.4)
+    let best = null, bt = 70
+    for (const x of this.agents) {
+      if (x === p || x.kind === 'police' || x.hidden || (!x.alive && x.kind === 'npc')) continue
+      if (x.kind === 'thief' && x.caught) continue
+      const dx = d.x, dz = d.z, a2 = dx * dx + dz * dz
+      if (a2 < 1e-6) continue
+      const ox = o.x - x.x, oz = o.z - x.z
+      const b = 2 * (ox * dx + oz * dz), c = ox * ox + oz * oz - 0.55 * 0.55
+      const disc = b * b - 4 * a2 * c
+      if (disc < 0) continue
+      const t = (-b - Math.sqrt(disc)) / (2 * a2)
+      if (t < 0 || t > bt) continue
+      const y = o.y + d.y * t
+      if (y < -0.1 || y > 2.1) continue
+      if (segmentBlocked(o.x, o.z, o.x + dx * t, o.z + dz * t)) continue
+      bt = t; best = x
+    }
+    const end = best ? new THREE.Vector3(o.x + d.x * bt, o.y + d.y * bt, o.z + d.z * bt) : o.clone().addScaledVector(d, 40)
+    this.fx.line(muzzle, end)
+    this.netShotFx(p, end.x, end.y, end.z)
+    this.shootNearby(p)
+    if (best) this.resolveShot(p, best)
+    else this.fx.burst(end.x, Math.max(0.1, end.y), end.z, '#cfd6e6', 6, 2, 0.8)
+  }
+
+  // ------------------------------------------------------ suspicion -------
+  waitingNearLoot(x) {
+    if (x.speed > 0.4 || x.working) return false
+    for (const l of this.loot) if (!l.taken && Math.hypot(l.x - x.x, l.z - x.z) < 3) return true
+    return false
+  }
+
+  suspicionTick(dt) {
+    let heat = 0
+    for (const a of this.agents) a.heatAcc = 0
+    for (const p of this.livePolice()) {
+      if (p.human || !p.pb) continue
+      for (const x of this.agents) {
+        if (x === p || x.kind === 'police' || x.hidden || x.caught || (!x.alive)) continue
+        const vis = this.canSee(p, x, VIEW_RANGE, BOT_FOV_HALF)
+        let rate = vis ? -0.1 : -0.25, why = ''
+        if (vis) {
+          if (x.sprinting) { rate += 0.75; why = 'sprint' }
+          if (x.stealing) { rate += 2; why = 'steal' }
+          if (x.emoting || x.sitting) rate -= 0.3
+          if (this.waitingNearLoot(x)) { rate += x.kind === 'npc' ? 0.06 : 0.45; why = why || 'loiter' }
+        }
+        const v = Math.max(0, Math.min(1.4, (p.susp.get(x.id) || 0) + rate * dt))
+        if (v > 0) p.susp.set(x.id, v); else p.susp.delete(x.id)
+        if (x.kind === 'thief') x.heatAcc = Math.max(x.heatAcc || 0, Math.min(1, v))
+        if (v >= 1 && p.cooldown <= 0 && p.pb.mode !== 'aim') {
+          p.pb.mode = 'aim'; p.aimTarget = x; p.aimT = 0.95; p.path = []; p.aimWhy = why || 'decay'
+          if (x.human) sfx.gasp(); else if (x.net === 'human' && x.owner) this.net.send(x.owner, { t: 'gasp' })
+        }
+      }
+    }
+    heat = this.human?.human && this.human.kind === 'thief' ? Math.min(1, this.human.heatAcc || 0) : 0
+    this.heat += (heat - this.heat) * 0.5
+    this.netHeat()                                            // online: tell every remote thief how hot it is
+  }
+
+  witnessTick() {
+    const cops = this.livePolice()
+    for (const t of this.agents) {
+      if (t.kind !== 'thief' || t.caught || !t.stealing || t.hidden) continue
+      for (const p of cops) {
+        if (p.hidden || !this.canSee(p, t, SPOT_RANGE, p.human ? HUMAN_FOV_HALF : BOT_FOV_HALF)) continue
+        if (this.settings.instant) { this.catchThief(t, p, 'witness'); break }
+        else if (t.spotted <= 0) {
+          this.netEmit({ k: 'spot', s: t.id })
+          this.applySpot(t)
+          if (!p.human && p.pb) p.susp.set(t.id, 1.2)
+        }
+      }
+    }
+  }
+
+  // -------------------------------------------------------- per frame ----
+  update(dt) {
+    dt = Math.min(dt, 0.05)
+    if (this.paused) return
+    this.time += dt
+    // intro
+    if (this.status === 'intro') {
+      this.introT -= dt
+      const n = Math.ceil(this.introT)
+      if (n !== this._lastN && n <= 3 && n > 0) { sfx.beep(); this._lastN = n }
+      if (this.introT <= 0) { this.status = 'playing'; sfx.go(); this.cb.go?.() }
+    }
+    const playing = this.status === 'playing'
+    if (playing) {
+      this.timeLeft -= dt
+      if (this.timeLeft <= 0) { this.timeLeft = 0; this.finish('police', "Time's up! The thieves ran out of daylight.") }
+    }
+    if (this.status === 'ended') this.endT += dt
+
+    if (playing && this.human && consume('KeyV')) this.toggleView()
+    this.updateHover()
+    this.updateSeat()
+    this.updateDoors(dt)
+
+    // ---- agents
+    const live = this.status === 'playing' || this.status === 'demo' || this.status === 'ended' || this.status === 'intro'
+    if (this.net) this.netFrame(dt)
+    for (const a of this.agents) {
+      if (!a.alive || a.caught) { a.speed = 0; continue }
+      if (a.human) { if (this.status === 'intro' || this.status === 'playing') this.humanUpdate(a, dt); continue }
+      if (a.remote) { if (live) this.remoteStep(a, dt); continue }          // other players and the host's bots: placed from the network
+      if (!live) continue
+      if (a.kind === 'npc') this.civilThink(a, dt)
+      else if (a.kind === 'thief') this.thiefBotThink(a, dt)
+      else this.policeBotThink(a, dt)
+    }
+
+    // ---- separation: only walkers push each other; people standing at a chore are never shoved
+    const n = this.agents.length
+    for (let i = 0; i < n; i++) {
+      const a = this.agents[i]; if (a.hidden || a.noClip) continue
+      const am = a.speed > 0.2 || a.human
+      for (let j = i + 1; j < n; j++) {
+        const b = this.agents[j]; if (b.hidden || b.noClip) continue
+        const bm = b.speed > 0.2 || b.human
+        if (!am && !bm) continue
+        const dx = b.x - a.x, dz = b.z - a.z, d2 = dx * dx + dz * dz
+        if (d2 > 0.45 || d2 < 1e-6) continue
+        const d = Math.sqrt(d2), push = 0.68 - d
+        const wa = am && !a.remote ? 1 : 0, wb = bm && !b.remote ? 1 : 0, sum = wa + wb
+        if (sum === 0) continue
+        a.x -= (dx / d) * push * (wa / sum); a.z -= (dz / d) * push * (wa / sum)
+        b.x += (dx / d) * push * (wb / sum); b.z += (dz / d) * push * (wb / sum)
+      }
+    }
+    // separation can nudge people into scenery, so keep everyone out of it
+    for (const a of this.agents) if (!a.hidden && !a.noClip && !a.remote && a.speed > 0.2) resolve(a)
+
+    // ---- rules
+    if (playing && this.isAuth) {
+      this.witnessT -= dt; if (this.witnessT <= 0) { this.witnessT = 0.12; this.witnessTick() }
+      this.suspTickT -= dt; if (this.suspTickT <= 0) { this.suspTickT = 0.3; this.suspicionTick(0.3) }
+    }
+    for (const t of this.agents) if (t.spotted > 0) t.spotted -= dt
+    for (let i = this.alerts.length - 1; i >= 0; i--) {
+      const al = this.alerts[i]; al.t -= dt
+      al.mesh.material.opacity = 0.35 + 0.45 * Math.abs(Math.sin(this.time * 3))
+      al.mesh.visible = this.human?.kind === 'police'
+      if (al.t <= 0) { this.alertGroup.remove(al.mesh); this.alerts.splice(i, 1) }
+    }
+
+    // ---- apply to actors
+    for (const a of this.agents) this.applyActor(a, dt)
+    this.updateLoot(dt)
+    this.updateMarkers(dt)
+    if (this.reveal) this.updateReveal(dt)
+    this.fx.update(dt)
+    this.updateCamera(dt)
+    this.netTick(dt)
+    this.hudT -= dt
+    if (this.hudT <= 0) { this.hudT = 0.1; this.cb.hud?.(this.hudState()) }
+  }
+
+  applyActor(a, dt) {
+    const act = a.actor
+    if (a.hidden) return
+    // pick the base animation
+    let name = a.idleAnim, ts = 1
+    if (!a.alive || a.caught) { name = a.caught ? 'Idle' : 'Idle' }
+    else if (a.emoting) name = 'Talk'
+    else if (a.speed > 0.2) { if (a.speed > 3.2) { name = 'Run'; ts = a.speed / 4.4 } else { name = 'Walk'; ts = Math.max(0.6, a.speed / 1.65) } }
+    else if (a.workAnim) name = a.workAnim
+    else if (a.stealing || (a.kind === 'thief' && a.tb?.mode === 'steal')) name = 'Idle'
+    if (!a.alive && a.actor.ov.fall > 0.9) act.frozen = true
+    act.play(name, 0.25, ts)
+    act.root.position.set(a.x, groundHeight(a.x, a.z) + 0.045, a.z)
+    act.root.rotation.y = a.yaw
+    act.update(dt, this.time)
+  }
+
+  updateLoot(dt) {
+    for (const l of this.loot) {
+      if (l.taken) continue
+      l.bob += dt
+      l.item.position.y = 0.025 + (Math.sin(l.bob * 2.2) * 0.5 + 0.5) * 0.04
+      l.item.rotation.y += dt * 0.9
+      const m = l.marker
+      m.ring.scale.setScalar(1 + Math.sin(l.bob * 3) * 0.07)
+      m.sparks.forEach((s, i) => {
+        const a = l.bob * 1.6 + (i * Math.PI * 2) / 3
+        s.position.set(Math.cos(a) * 0.5, 0.35 + Math.sin(l.bob * 2 + i) * 0.2 + 0.4, Math.sin(a) * 0.5)
+        s.rotation.y += dt * 3
+      })
+    }
+  }
+
+  updateMarkers(dt) {
+    const h = this.human
+    for (const a of this.agents) {
+      let want = null
+      if (h && a.alive && !a.caught && !a.hidden) {
+        if (a === h && !this.spectating) want = this.view === 'fps' && this.status === 'playing' ? null : '#ffd23f'
+        else if (a.kind === h.kind && a.kind !== 'npc') want = a.kind === 'thief' ? '#ff6fa5' : '#5fa8ff'
+        else if (a.spotted > 0 && h.kind === 'police') want = '#ff3355'
+        else if (a.kind === 'police' && h.kind === 'thief') want = '#ff2d2d'          // thieves can always see where the officers are
+      }
+      if (want && !a.marker) { a.marker = makeMarker(want); a.marker.userData.color = want; this.agentsGroup.add(a.marker) }
+      if (a.marker) {
+        if (!want) { a.marker.visible = false }
+        else {
+          if (a.marker.userData.color !== want) { a.marker.userData.color = want; a.marker.children[0].material = mat(want, { emissive: want, emissiveIntensity: 0.7 }) }
+          a.marker.visible = true
+          a.marker.position.set(a.x, groundHeight(a.x, a.z) + 2.55 + Math.sin(this.time * 3 + a.id) * 0.1 - a.actor.ov.sit * 0.3, a.z)
+          a.marker.rotation.y += dt * 2
+        }
+      }
+    }
+  }
+
+  // ----------------------------------------------------------- camera -----
+  updateCamera(dt) {
+    const c = this.cam
+    if (this.status === 'demo' || !this.human) {
+      c.orbit += dt * 0.06
+      const r = 58, h = 26
+      c.pos.set(Math.sin(c.orbit) * r, h + Math.sin(c.orbit * 2) * 3, Math.cos(c.orbit) * r)
+      c.look.set(0, 3, 0); c.fov = 50
+      return
+    }
+    const h = this.human
+    const police = h.kind === 'police'
+    const fpsOn = this.view === 'fps' && this.status === 'playing'
+    const active = this.status === 'playing' || this.status === 'intro' || this.status === 'ended'
+    // ---- look input
+    if (this.view === 'fps') {
+      const sens = 0.0022 * (1 - this.zoom * 0.45)
+      if (active) { c.yaw -= input.dx * sens; c.pitchF = clamp(c.pitchF + input.dy * sens, -1.45, 1.45) }
+    } else if (active) {                     // third person: right-drag, left/right arrows and the wheel
+      const manual = input.dx !== 0 || input.dy !== 0 || input.keys.has('ArrowLeft') || input.keys.has('ArrowRight')
+      this.camIdle = manual ? 1.2 : Math.max(0, this.camIdle - dt)
+      c.yaw -= input.dx * 0.0024
+      const pr = world.cfg.cam.pitchRange || [-0.25, 1.15]
+      c.pitchT = clamp(c.pitchT + input.dy * 0.0024, pr[0], pr[1])
+      if (this.status === 'playing') {
+        c.yaw += ((input.keys.has('ArrowLeft') ? 1 : 0) - (input.keys.has('ArrowRight') ? 1 : 0)) * 1.9 * dt
+        const dr = world.cfg.cam.distRange || [3.2, 16]
+        c.dist0 = clamp(c.dist0 + input.wheel * 0.006, dr[0], dr[1])
+        // auto-follow: ease the camera round behind the way the character is facing (paused while you're steering it yourself)
+        if (this.camFollow && this.camIdle <= 0 && this._follow > 0 && h.alive && !h.caught) c.yaw += wrap(h.yaw - c.yaw) * Math.min(1, dt * 0.9 * this._follow)
+      }
+    }
+    input.dx = input.dy = input.wheel = 0
+    // aim down sights (first person, right mouse button)
+    if (this.status === 'playing') this.zoom += ((police && input.rmb && input.locked ? 1 : 0) - this.zoom) * Math.min(1, dt * 9)      // right mouse: zoom / aim down sights
+    else this.zoom *= 0.9
+    h.actor.root.visible = !fpsOn && !h.hidden
+
+    if (fpsOn) {
+      const bob = Math.sin(this.time * (6 + h.speed)) * 0.022 * Math.min(1, h.speed / 3)
+      const cp = Math.cos(c.pitchF), sp = Math.sin(c.pitchF)
+      this.viewDir.set(Math.sin(c.yaw) * cp, -sp, Math.cos(c.yaw) * cp)
+      const sitDrop = h.actor.ov.sit * Math.max(0, Math.min(0.85, h.actor.pelvisH - 0.1 - h.actor.seatH))
+      this.camPos.set(h.x, groundHeight(h.x, h.z) + 1.62 + bob - sitDrop, h.z)
+      c.pos.copy(this.camPos); c.look.copy(this.camPos).add(this.viewDir)
+      c.fov = 76 - this.zoom * 26
+      return
+    }
+
+    let yaw = c.yaw, pitch = c.pitchT, dist = c.dist0 - this.zoom * 2.4, fov = 58 - this.zoom * 12
+    const indoors = this.insideIdx >= 0
+    if (indoors) { pitch = Math.max(pitch, 1.0); dist = Math.min(dist, 8) }
+    let shoulder = 0.85
+    let tx = h.x, tz = h.z, ty = 1.45 + (h.actor.ov.sit * -0.3)
+    if (this.status === 'intro') {
+      const k = Math.max(0, this.introT / 3.6)
+      const e = k * k
+      yaw += e * 2.2; pitch = pitch + e * 0.5; dist += e * 26; fov = 58
+    } else if (this.status === 'ended') {
+      const k = Math.min(1, this.endT / 2)
+      dist += k * 4; shoulder = 0.85 * (1 - k)
+      if (this.camIdle <= 0) c.yaw += dt * 0.12                  // slow turn until you take over with right-drag
+    }
+    const fx = Math.sin(yaw), fz = Math.cos(yaw)
+    const rx = -fz, rz = fx
+    tx += rx * shoulder; tz += rz * shoulder
+    const cp = Math.cos(pitch)
+    if (world.cfg.walkable) {
+      // Dungeon: a normal chase camera behind the character, kept inside the hall so the outside of the walls never shows
+      let d = dist
+      for (let i = 0; i < 12; i++) {
+        const px = tx - fx * cp * d, pz = tz - fz * cp * d
+        if (world.cfg.walkable(px, pz) && world.cfg.walkable(px - fx * 0.6, pz - fz * 0.6)) break
+        d *= 0.82
+      }
+      d = Math.max(d, 1.6)
+      this.camPos.set(tx - fx * cp * d, ty + Math.sin(pitch) * d, tz - fz * cp * d)
+    } else {
+      // camera collision (2D)
+      let d = dist
+      for (let i = 0; i < 6; i++) {
+        const px = tx - fx * cp * d, pz = tz - fz * cp * d
+        if (indoors && ty + Math.sin(pitch) * d > 3.9) break                       // above the (hidden) roof: nothing in the way
+        if (!segmentBlocked(h.x, h.z, px - fx * 0.5, pz - fz * 0.5)) break
+        d *= 0.82
+      }
+      d = Math.max(d, 1.6)
+      this.camPos.set(tx - fx * cp * d, ty + Math.sin(pitch) * d, tz - fz * cp * d)
+    }
+    this.camPos.y = Math.max(0.5, this.camPos.y)
+    c.pos.copy(this.camPos)
+    c.look.set(tx, ty, tz)
+    c.fov = fov
+    this.viewDir.copy(c.look).sub(c.pos).normalize()
+  }
+
+  applyCamera(camera, dt = 0.016) {
+    this.camera = camera
+    camera.position.copy(this.cam.pos)
+    camera.lookAt(this.cam.look)
+    if (camera.fov !== this.cam.fov) { camera.fov = this.cam.fov; camera.updateProjectionMatrix() }
+    camera.updateMatrixWorld()
+    const vm = this.viewmodel
+    if (vm) {
+      if (vm.group.parent !== camera) camera.add(vm.group)
+      const h = this.human
+      vm.update(dt, { speed: h.speed, ads: this.zoom, visible: this.view === 'fps' && this.status === 'playing' && h.alive && !this.paused && !h.emoting && !h.sitting })
+    }
+    const hd = this.hands
+    if (hd) {
+      if (hd.group.parent !== camera) camera.add(hd.group)
+      const h = this.human
+      hd.update(dt, { mode: h.emoting ? 'talk' : h.stealing ? 'steal' : 'none', visible: this.view === 'fps' && this.status === 'playing' && h.alive && !this.paused })
+    }
+  }
+
+  // ----------------------------------------------- villagers talking in pairs ----
+  // Two villagers walk up to each other, face each other and take turns talking — so a player who chats isn't the only one.
+  tryPair(a) {
+    if (a.kind !== 'npc' || a.partner) return false
+    const cands = this.agents.filter((b) => b !== a && b.kind === 'npc' && !b.partner && !b.hidden && b.alive && ['go', 'wait', 'choose'].includes(b.st) && dist(a, b) > 3 && dist(a, b) < 26)
+    if (!cands.length) return false
+    cands.sort((p, q) => dist(a, p) - dist(a, q))
+    const b = cands[Math.floor(Math.random() * Math.min(3, cands.length))]
+    let mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2
+    if (!isFree(mx, mz)) { const q = nearestFreePoint(mx, mz); mx = q.x; mz = q.z }
+    const dx = b.x - a.x, dz = b.z - a.z, dl = Math.hypot(dx, dz) || 1
+    const nx = -dz / dl, nz = dx / dl
+    const spot = (s) => { const x = mx + nx * 0.7 * s, z = mz + nz * 0.7 * s; return isFree(x, z) ? { x, z } : nearestFreePoint(x, z) }
+    const pa = spot(1), pb = spot(-1)
+    const t = rand(8, 15)
+    for (const [x, pos, other, talking] of [[a, pa, b, true], [b, pb, a, false]]) {
+      this.clearPose(x); this.releasePost(x)
+      this.setPath(x, pos.x, pos.z, false, 0.35)
+      x.st = 'meetgo'; x.partner = other; x.meetT = t; x.talking = talking; x.talkSwap = rand(2, 3.5); x.aborted = false
+    }
+    return true
+  }
+
+  endMeet(a) {
+    this.clearPose(a)
+    a.partner = null; a.talking = false
+    a.st = 'choose'; a.t = 0
+  }
+
+  // ------------------------------------------------- game-over reveal -------
+  // Whoever wins, show everybody where the thieves were: pink glow, a beam of light, a ring and a name tag.
+  revealThieves() {
+    if (this.demo || this.reveal) return
+    this.reveal = []
+    const names = []
+    for (const a of this.agents) {
+      if (a.kind !== 'thief') continue
+      a.hidden = false; a.actor.root.visible = true
+      names.push(a.human ? 'you' : a.name)
+      a.actor.model.traverse((o) => {
+        if (!o.isMesh) return
+        o.userData.origMat = o.userData.origMat || o.material
+        let m = this.revealMats.get(o.userData.origMat.uuid)
+        if (!m) { m = o.userData.origMat.clone(); m.emissive = new THREE.Color('#ff2fa0'); m.emissiveIntensity = 0.8; this.revealMats.set(o.userData.origMat.uuid, m) }
+        o.material = m
+      })
+      const g = new THREE.Group()
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 16, 14, 1, true), new THREE.MeshBasicMaterial({ color: '#ff4fb8', transparent: true, opacity: 0.32, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }))
+      beam.position.y = 8; g.add(beam)
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.09, 8, 28), new THREE.MeshBasicMaterial({ color: '#ff7ac8' }))
+      ring.rotation.x = Math.PI / 2; ring.position.y = 0.1; g.add(ring)
+      const cv = document.createElement('canvas'); cv.width = 400; cv.height = 90
+      const cx = cv.getContext('2d'), label = a.human ? 'YOU ARE THE THIEF' : 'THIEF · ' + a.name
+      cx.fillStyle = '#ff2fa0'; cx.strokeStyle = '#3a2542'; cx.lineWidth = 8
+      cx.beginPath(); cx.roundRect(8, 8, 384, 74, 34); cx.fill(); cx.stroke()
+      cx.fillStyle = '#fff'; cx.font = '700 32px Fredoka, system-ui, sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'
+      cx.lineWidth = 6; cx.strokeStyle = '#7a1a5a'; cx.strokeText(label, 200, 47); cx.fillText(label, 200, 47)
+      const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false, transparent: true }))
+      tag.scale.set(4.4, 1.0, 1); tag.position.y = 3.6; tag.renderOrder = 999; g.add(tag)
+      this.root.add(g)
+      this.reveal.push({ a, g, ring, tag, beam })
+    }
+    this.toast(names.length === 1 ? `The thief was ${names[0]}!` : `The thieves were ${names.join(' & ')}!`, 'good', 'warningCircle')
+  }
+
+  updateReveal(dt) {
+    const pulse = 0.6 + 0.4 * Math.sin(this.time * 8)
+    for (const m of this.revealMats.values()) m.emissiveIntensity = 0.45 + 0.55 * pulse
+    for (const r of this.reveal) {
+      r.g.position.set(r.a.x, groundHeight(r.a.x, r.a.z), r.a.z)
+      r.ring.scale.setScalar(1 + 0.18 * Math.sin(this.time * 6)); r.ring.rotation.z += dt
+      r.beam.material.opacity = 0.22 + 0.16 * pulse
+      r.tag.position.y = 3.6 + 0.12 * Math.sin(this.time * 4 + r.a.id)
+      if (this.camera) { const f = Math.max(0.45, Math.min(2.4, this.camera.position.distanceTo(r.g.position) / 20)); r.tag.scale.set(4.4 * f, 1.0 * f, 1) }   // constant size on screen
+    }
+  }
+
+  // -------------------------------------------------------------- HUD -----
+  hudState() {
+    const h = this.human
+    const policeLeft = this.livePolice().length
+    return {
+      status: this.status,
+      introT: Math.max(0, this.introT),
+      timeLeft: this.timeLeft,
+      stolen: this.stolen,
+      target: this.target,
+      role: h?.kind || null,
+      prompt: this.prompt,
+      stealP: h?.kind === 'thief' ? h.stealP : 0,
+      heat: this.heat,
+      zoom: this.zoom,
+      view: this.view,
+      hover: !!this.hover,
+      seat: !!this.seatTarget,
+      fireCd: this.fireCd,
+      thievesFree: this.freeThieves().length,
+      policeLeft,
+      alerts: this.alerts.length,
+      paused: this.paused || this.uiPaused,
+      mp: this.net ? this.netHud() : null,
+      spectating: this.spectating,
+      tasks: this.loot.map((l) => ({ id: l.id, kind: l.spot.kind, name: l.spot.name, zone: l.spot.zone, taken: l.taken })),
+    }
+  }
+
+  dispose() {
+    clearTimeout(this._endTimer)
+    this.net?.detachGame()
+    this.setHover(null); setCursor('default')
+    this.viewmodel?.group.removeFromParent()
+    this.hands?.group.removeFromParent()
+    for (const a of this.agents) { a.actor.dispose(); this.agentsGroup.remove(a.actor.root) }
+    this.root.removeFromParent()
+    this.agents = []
+  }
+}
+
+Object.assign(Sim.prototype, netMethods)

@@ -1,0 +1,82 @@
+import { useEffect } from 'react'
+import { useStore } from './game/store.js'
+import { loadAssets } from './game/actors.js'
+import { loadDungeonAssets } from './game/dungeon.js'
+import { loadProps } from './game/props.js'
+import { makeLootIcons, lootIcons } from './game/loot.js'
+import GameCanvas from './game/GameCanvas.jsx'
+import { Loading, Title, Lobby, Help, About } from './ui/screens.jsx'
+import { Hud } from './ui/Hud.jsx'
+import { Result } from './ui/Result.jsx'
+import { MultiplayerMenu, RoomLobby } from './ui/multiplayer.jsx'
+import { FeedbackHost } from './ui/Feedback.jsx'
+import { inviteFromUrl } from './net/config.js'
+import { Bubbles, Round } from './ui/kit.jsx'
+import { setMuted, unlockAudio, startMusic, setMusicTrack } from './game/sfx.js'
+
+// which song plays where: the village (and every menu) has "blossom", the office and the dungeon have "regrowth"
+const MAP_MUSIC = { forest: 'blossom', office: 'regrowth', dungeon: 'regrowth' }
+
+export default function App() {
+  const screen = useStore((s) => s.screen)
+  const progress = useStore((s) => s.loadProgress)
+  const showHelp = useStore((s) => s.showHelp)
+  const showAbout = useStore((s) => s.showAbout)
+  const muted = useStore((s) => s.muted)
+  const activeMap = useStore((s) => s.activeMap)
+
+  // browsers only allow sound after a first click or key press: that one starts the music
+  useEffect(() => {
+    const go = () => { unlockAudio(); startMusic() }
+    window.addEventListener('pointerdown', go, { once: true })
+    window.addEventListener('keydown', go, { once: true })
+    return () => { window.removeEventListener('pointerdown', go); window.removeEventListener('keydown', go) }
+  }, [])
+  useEffect(() => { setMusicTrack(screen === 'playing' || screen === 'result' ? MAP_MUSIC[activeMap] || 'blossom' : 'blossom') }, [screen, activeMap])
+
+  useEffect(() => {
+    let alive = true
+    const st = useStore.getState()
+    let a = 0, b = 0, c = 0
+    const upd = () => alive && st.setLoad(a * 0.5 + b * 0.2 + c * 0.3)
+    Promise.all([loadAssets((p) => { a = p; upd() }), loadDungeonAssets((p) => { b = p; upd() }), loadProps((p) => { c = p; upd() })]).then(() => {
+      if (!alive) return
+      makeLootIcons()
+      if (import.meta.env.DEV || location.search.includes('debug')) window.__lootIcons = lootIcons
+      const q = new URLSearchParams(location.search)
+      st.go(inviteFromUrl ? 'mp' : 'title')          // an invitation link (?room=ABC123) goes straight to Join Room
+      const auto = q.get('autostart')            // dev shortcut:  ?autostart=thief|police
+      if (auto) {
+        if (q.get('map')) st.setSettings({ map: q.get('map') })
+        if (q.get('view')) st.setSettings({ view: q.get('view') })
+        st.setSettings({ role: auto, npcs: +(q.get('npcs') || 40), police: +(q.get('police') || 1), thieves: +(q.get('thieves') || 1) })
+        st.start()
+      }
+    })
+    return () => { alive = false }
+  }, [])
+
+  const menu = screen === 'title' || screen === 'lobby' || screen === 'mp' || screen === 'room'
+  const st = useStore.getState()
+  return (
+    <>
+      <div className="stage">{screen !== 'loading' && <GameCanvas />}</div>
+      {screen === 'loading' && <Loading progress={progress} />}
+      {menu && <Bubbles />}
+      {screen === 'title' && <Title />}
+      {screen === 'lobby' && <Lobby />}
+      {screen === 'mp' && <MultiplayerMenu />}
+      {screen === 'room' && <RoomLobby />}
+      {(screen === 'playing' || screen === 'result') && <Hud />}
+      {screen === 'result' && <Result />}
+      <FeedbackHost />
+      {showHelp && <Help />}
+      {showAbout && <About />}
+      {screen !== 'loading' && (
+        <div className={`corner ${screen === 'playing' || screen === 'result' ? 'ingame' : ''}`}>
+          <Round color="cream" icon={muted ? 'xRounded' : 'energy'} title={muted ? 'Unmute' : 'Mute'} onClick={() => { unlockAudio(); startMusic(); setMuted(!muted); st.setMuted(!muted) }} />
+        </div>
+      )}
+    </>
+  )
+}

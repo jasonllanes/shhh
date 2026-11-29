@@ -1,0 +1,56 @@
+import { create } from 'zustand'
+
+export const DEFAULT_SETTINGS = {
+  camFollow: true,     // third person: camera swings behind the character as you walk
+  view: 'tps',         // 'tps' (free cursor, click to shoot) | 'fps' (crosshair + pistol)
+  map: 'forest',       // 'forest' | 'dungeon'
+  role: 'thief',       // 'thief' | 'police' | 'random'
+  thieves: 1,
+  police: 1,
+  npcs: 40,
+  loot: 5,
+  minutes: 6,
+  alerts: true,        // police get a ping when something is stolen
+  instant: true,       // spotted stealing = instant game over for the thief
+}
+
+export const bus = { sim: null, room: null, capture: null }       // lets the minimap read the live simulation; `room` is the multiplayer room; `capture` grabs a screenshot
+
+export const useStore = create((set, get) => ({
+  activeMap: 'forest',
+  screen: 'loading',                    // loading | title | lobby | mp (create / join room) | room (multiplayer lobby) | playing | result
+  loadProgress: 0,
+  session: 0,
+  match: null,                          // multiplayer round: { seed, seats, host, me, round } (null while playing solo)
+  settings: { ...DEFAULT_SETTINGS },
+  hud: null,
+  toasts: [],
+  result: null,
+  paused: false,
+  muted: false,
+  showHelp: false,
+  showAbout: false,
+  swap: null,
+
+  setLoad: (p) => set({ loadProgress: p }),
+  go: (screen) => set({ screen, paused: false }),
+  setSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
+  start: () => set((s) => ({ match: null, screen: 'playing', session: s.session + 1, result: null, hud: null, toasts: [], paused: false })),
+  // the host pressed Start in a multiplayer room: every player builds the same world from the same seed
+  beginMatch: (m, meId) => set((s) => ({
+    match: { seed: m.seed, seats: m.seats, host: m.host === meId, me: meId, round: m.round },
+    settings: { ...s.settings, ...m.settings },
+    screen: 'playing', session: s.session + 1, result: null, hud: null, toasts: [], paused: false,
+  })),
+  setHud: (hud) => set({ hud }),
+  setResult: (result) => set({ result, screen: 'result' }),
+  setPaused: (paused) => set({ paused }),
+  setMuted: (muted) => set({ muted }),
+  setHelp: (showHelp) => set({ showHelp }),
+  setAbout: (showAbout) => set({ showAbout }),
+  setSwap: (swap) => { set({ swap }); setTimeout(() => set((s) => (s.swap && s.swap.id === swap.id ? { swap: null } : {})), 2600) },
+  pushToast: (t) => {
+    set((s) => ({ toasts: [...s.toasts.slice(-3), t] }))
+    setTimeout(() => set((s) => ({ toasts: s.toasts.filter((x) => x.id !== t.id) })), 4200)
+  },
+}))

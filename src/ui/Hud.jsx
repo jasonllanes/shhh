@@ -1,0 +1,220 @@
+import { useRef, useEffect } from 'react'
+import { useStore, bus } from '../game/store.js'
+import { Icon, Bar, Btn, Toggle, asset } from './kit.jsx'
+import { lootIcons } from '../game/loot.js'
+import { requestLock, input } from '../game/input.js'
+import { Minimap } from './Minimap.jsx'
+import { openFeedback } from './Feedback.jsx'
+import { useNet } from '../net/session.js'
+
+const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`
+
+const ROLE = {
+  thief: { name: 'Thief', icon: 'key', card: 'card_pink', goal: 'Sneak around, steal every treasure — and never let an officer see you do it!' },
+  police: { name: 'Police', icon: 'armor', card: 'card_blue', goal: 'Find the thief among the villagers. Shoot only when you’re sure — an innocent villager means you’re out!' },
+}
+
+const guideRows = (thief, view) => [
+  ['WASD', 'Move'], ['Shift', 'Run'], ['Esc', 'Pause'], ['Alt', 'Free mouse'],
+  ...(thief ? [['Hold E', 'Steal']] : [['Click', 'Shoot target'], ['R-click', 'Zoom / aim']]),
+  ['E', 'Open doors'], ['Hold Q', 'Chat'], ['C', 'Sit down'],
+  ...(view === 'tps' ? [['Wheel', 'Camera zoom']] : []), ['V', view === 'fps' ? '3rd person' : '1st person'],
+]
+
+// at game over: arrows on the screen edge pointing at any thief you can't currently see
+function RevealArrows() {
+  const ref = useRef()
+  useEffect(() => {
+    let raf
+    const tick = () => {
+      raf = requestAnimationFrame(tick)
+      const box = ref.current, s = bus.sim
+      if (!box || !s || !s.reveal || !s.camera) return
+      while (box.children.length < s.reveal.length) { const d = document.createElement('div'); d.className = 'reveal-arrow'; d.innerHTML = '<i></i><span></span>'; box.appendChild(d) }
+      const cam = s.camera, w = window.innerWidth, h = window.innerHeight
+      s.reveal.forEach((r, i) => {
+        const el = box.children[i]
+        const vec = r.g.position.clone(); vec.y += 1.2; vec.project(cam)
+        let x = vec.x, y = vec.y
+        if (vec.z > 1) { x = -x; y = -y }
+        const on = vec.z <= 1 && Math.abs(x) < 0.92 && Math.abs(y) < 0.88
+        el.style.display = on ? 'none' : 'flex'
+        if (on) return
+        const k = Math.max(Math.abs(x) / 0.9, Math.abs(y) / 0.84, 0.0001)
+        x /= k; y /= k
+        el.style.left = `${((x + 1) / 2) * w}px`; el.style.top = `${((1 - y) / 2) * h}px`
+        el.firstChild.style.transform = `rotate(${Math.atan2(-y * h, x * w) + Math.PI / 2}rad)`
+        el.lastChild.textContent = r.a.human ? 'You' : r.a.name
+      })
+    }
+    tick()
+    return () => cancelAnimationFrame(raf)
+  }, [])
+  return <div ref={ref} className="reveal-arrows" />
+}
+
+export function Hud() {
+  const hud = useStore((s) => s.hud)
+  const toasts = useStore((s) => s.toasts)
+  const paused = useStore((s) => s.paused)
+  const setPaused = useStore((s) => s.setPaused)
+  const go = useStore((s) => s.go)
+  const view = useStore((s) => s.settings.view)
+  const camFollow = useStore((s) => s.settings.camFollow)
+  const swap = useStore((s) => s.swap)
+  const setSettings = useStore((s) => s.setSettings)
+  const online = useStore((s) => !!s.match)
+  const leaveRoom = useNet((s) => s.leave)
+  if (!hud || !hud.role) return null
+  const r = ROLE[hud.role]
+  const thief = hud.role === 'thief'
+  const intro = hud.status === 'intro'
+  const tasks = hud.tasks || []
+  const doneCount = tasks.filter((t) => t.taken).length
+  const n = Math.ceil(hud.introT)
+
+  return (
+    <>
+      {hud.role === 'police' && hud.zoom > 0.1 && <div className="vignette-zoom" style={{ opacity: hud.zoom }} />}
+      <div className="hud">
+        <div className="hud-top">
+          <div className={`timer pop-text ${hud.timeLeft < 30 ? 'low' : ''}`}><Icon name="timer" />{fmt(hud.timeLeft)}</div>
+        </div>
+        {hud.mp && <div className="mp-chip"><span>{hud.mp.players} player{hud.mp.players === 1 ? '' : 's'}</span><i className={hud.mp.link}>{hud.mp.link === 'direct' ? 'Direct' : hud.mp.link === 'relay' ? 'Relay' : 'Linking…'}</i>{hud.spectating && <span>· watching</span>}</div>}
+
+        <div className="hud-left">
+          <div className="paper tan badge-card">
+            <Icon name={r.icon} />
+            <div><div className="r">{r.name}</div><div className="o">{thief ? 'Steal the treasure' : 'Catch the thief'}</div></div>
+          </div>
+          {thief && (
+            <div className="heat">
+              <Icon name="warningCircle" style={{ height: '1.6em' }} />
+              <Bar value={hud.heat} color={hud.heat > 0.7 ? 'red' : 'yellow'} style={{ width: '9em' }} />
+            </div>
+          )}
+          <button className="view-btn" onClick={() => bus.sim?.toggleView()} title="Switch camera (V)">
+            <kbd>V</kbd> {hud.view === 'fps' ? 'First person' : 'Third person'}
+          </button>
+          <div className="tasks paper">
+            <div className="tasks-h">
+              <Icon name="mail" />
+              <b>{thief ? 'Your tasks' : 'Mission'}</b>
+              <span className="count">{doneCount}/{tasks.length}</span>
+            </div>
+            <Bar value={tasks.length ? doneCount / tasks.length : 0} color={thief ? 'pink' : 'cyan'} style={{ marginBottom: '0.35em' }} />
+            {!thief && (
+              <div className={`task catch ${hud.thievesFree === 0 ? 'done' : ''}`}>
+                <span className="chk">{hud.thievesFree === 0 ? <Icon name="tickV2" /> : <i />}</span>
+                <span className="pic"><Icon name="sword" /></span>
+                <span className="txt"><b>Catch {hud.thievesFree === 1 ? 'the thief' : `all ${hud.thievesFree} thieves`}</b><small>Only shoot when you’re sure!</small></span>
+              </div>
+            )}
+            {tasks.map((t) => (
+              <div key={t.id} className={`task ${t.taken ? (thief ? 'done' : 'lost') : ''}`}>
+                <span className="chk">{t.taken ? <Icon name={thief ? 'tickV2' : 'xRounded'} /> : <i />}</span>
+                <span className="pic"><Icon name={lootIcons[t.kind] || 'coin'} /></span>
+                <span className="txt"><b>{thief ? 'Steal' : 'Guard'}: {t.name}</b><small>{t.taken ? (thief ? 'Got it!' : 'Stolen!') : t.zone}</small></span>
+              </div>
+            ))}
+            {thief && <div className="task-foot">Never steal where an officer can see you!</div>}
+          </div>
+        </div>
+
+        <div className="hud-right">
+          <div className="minimap-wrap"><span className="tag pop-text">MAP</span><Minimap /></div>
+          <div className="counts">
+            <span className="chip t"><i />{hud.thievesFree} free</span>
+            <span className="chip p"><i />{hud.policeLeft} on duty</span>
+          </div>
+          <div className="guide paper tan">
+            <div className="guide-h"><Icon name="options" /> Controls</div>
+            {guideRows(thief, hud.view).map(([k, t]) => (
+              <div key={k + t} className="gk"><kbd>{k}</kbd><span>{t}</span></div>
+            ))}
+          </div>
+        </div>
+
+        <div className="toasts">
+          {toasts.map((t) => (
+            <div key={t.id} className={`toast mail ${t.tone}`}>{t.icon && <Icon name={t.icon} />}<span>{t.text}</span></div>
+          ))}
+        </div>
+
+        {hud.prompt && hud.status === 'playing' && (
+          <div className="prompt">
+            <div className="pill"><kbd>{hud.prompt.key}</kbd> {hud.prompt.text.replace('Hold E to ', 'Hold to ')}</div>
+            {thief && hud.stealP > 0.01 && <Bar value={hud.stealP} color="green" style={{ width: '12em' }} />}
+          </div>
+        )}
+
+        {hud.status === 'playing' && (hud.view === 'fps' || !thief) && (
+          <>
+            <div className={`crosshair ${hud.zoom > 0.5 ? 'zoom' : ''} ${thief ? 'dot' : ''} ${hud.hover ? 'hot' : ''} ${hud.seat ? 'seat' : ''}`}>
+              <svg viewBox="-50 -50 100 100" fill="none" stroke="#fff" strokeWidth="6" strokeLinecap="round" style={{ filter: 'drop-shadow(0 0 3px #3a2542) drop-shadow(0 0 1px #3a2542)' }}>
+                <circle r="20" /><path d="M0 -44V-30M0 44V30M-44 0H-30M44 0H30" /><circle r="2" fill="#fff" />
+              </svg>
+            </div>
+            {!thief && hud.fireCd > 0 && <div className="reload"><Bar value={1 - hud.fireCd} color="cyan" /></div>}
+          </>
+        )}
+
+        {input.free && hud.status === 'playing' && !paused && <div className="lockhint pop-text">Mouse is free — press Alt or click the game to capture it</div>}
+        {!input.locked && !input.free && hud.status === 'playing' && !paused && <div className="lockhint pop-text">Click the game to look around with the mouse</div>}
+      </div>
+
+      {hud.status === 'ended' && <RevealArrows />}
+
+      {swap && (
+        <div key={swap.id} className="swap-banner">
+          <div className="pop-text">{swap.kind === 'thief' ? 'Your thief was caught!' : 'Your officer is out!'}</div>
+          <div className="paper">{swap.watch ? 'Now watching' : 'Now playing as'} <b>{swap.name}</b></div>
+        </div>
+      )}
+
+      {intro && (
+        <div className="intro">
+          <div className="card">
+            <div className="big-card" style={{ backgroundImage: `url(${asset(`ui/${r.card}.png`)})` }}>
+              <span className="nm pop-text">{r.name}</span>
+              <Icon name={r.icon} />
+            </div>
+            <div className="paper tan goal">{r.goal}</div>
+          </div>
+          {n > 0 && n <= 3 && <div key={n} className="num pop-text">{n}</div>}
+        </div>
+      )}
+
+      {paused && (
+        <div className="pause">
+          <div className="box">
+            <div className="ribbon yellowr"><span className="pop-text">Paused</span></div>
+            <div className="paper pause-cam">
+              <div className="pc-h"><Icon name="options" /> Camera</div>
+              <div className="map-grid">
+                {[['tps', 'Third person', 'adventure', 'Crosshair · highlights your target'], ['fps', 'First person', 'sword', 'Crosshair & pistol']].map(([id, nm, ic, ds]) => (
+                  <button key={id} className={`map-card ${view === id ? 'sel' : ''}`} onClick={() => bus.sim?.setView(id, true)}>
+                    <Icon name={ic} />
+                    <div><div className="nm">{nm}</div><div className="ds">{ds}</div></div>
+                    {view === id && <Icon name="tickV2" className="tick" />}
+                  </button>
+                ))}
+              </div>
+              <div className="setting" style={{ marginTop: '0.5em' }}>
+                <Icon name="adventure" className="ic" />
+                <div><div className="nm">Auto-follow camera</div><div className="ds">Third person: swings behind you as you walk</div></div>
+                <Toggle value={camFollow !== false} onChange={(v) => { setSettings({ camFollow: v }); if (bus.sim) bus.sim.camFollow = v }} />
+              </div>
+            </div>
+            <Btn color="green" size="big" onClick={() => { setPaused(false); requestLock() }}>Resume</Btn>
+            <div className="menu-row">
+              <Btn color="yellow" size="small" onClick={() => { const s = bus.sim; openFeedback({ shot: bus.capture?.(), context: { map: s?.settings.map, role: s?.human?.kind, view: s?.view, online } }) }}>Feedback</Btn>
+              <Btn color="cream" size="small" sound="back" onClick={() => { setPaused(false); if (online) leaveRoom('title'); else go('title') }}>{online ? 'Leave room' : 'Quit to menu'}</Btn>
+            </div>
+            {online && <div className="pause-note">The round keeps going for the others while you are paused.</div>}
+          </div>
+        </div>
+      )}
+    </>
+  )
+}
