@@ -407,7 +407,7 @@ kbd { display: inline-block; min-width: 1.6em; text-align: center; padding: 0.02
 .lockhint { top: auto !important; bottom: 5.5em !important; }
 
 /* ───────────────────────── Multiplayer: create / join, room lobby ───────────────────────── */
-.lobby.mp-menu { width: min(44em, 96vw); }
+.lobby.mp-menu { width: min(54em, 96vw); }          /* (the notebook frame takes ~4.6em off each side) */
 .lobby .mp-inner { grid-template-columns: 1fr 1fr; }
 .mp-name { grid-column: 1 / -1; display: flex; align-items: center; gap: 0.8em; padding: 0.2em 0.6em 0.4em; }
 .mp-name .col-h { margin: 0.2em 0 0; white-space: nowrap; }

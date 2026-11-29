@@ -40,7 +40,7 @@ export function supabaseClient() {
 
 class SupabaseBackend {
   kind = 'supabase'
-  label = 'Online · Supabase'
+  label = 'Rooms on Supabase'
 
   async rpc(fn, args) {
     const sb = await supabaseClient()
