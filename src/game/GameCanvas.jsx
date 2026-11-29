@@ -58,7 +58,7 @@ function World() {
     // swap the world first: menus always show the village, matches use the map picked in the lobby
     const map = mode === 'game' ? st.settings.map : 'forest'
     const match = mode === 'game' ? st.match : null            // multiplayer: everybody builds the same world from the host's seed
-    loadMap(map, match ? match.seed : Math.floor(Math.random() * 1e6))
+    loadMap(map, match ? match.seed : Math.floor(Math.random() * 1e6), mode === 'game' ? st.settings.custom : null)
     const sc = map === 'dungeon' ? buildDungeon() : map === 'office' ? buildOffice() : buildForest()
     sceneRef.current = sc
     setScene(sc)

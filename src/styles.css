@@ -506,3 +506,39 @@ kbd { display: inline-block; min-width: 1.6em; text-align: center; padding: 0.02
 .pz-opts { display: flex; flex-wrap: wrap; gap: 0.5em; justify-content: center; }
 .pz-opts .btn { min-width: 3.4em; font-size: 1.3em; }
 .pz-msg { min-height: 1.3em; font-weight: 700; color: #b3243b; }
+
+.hp { position: absolute; left: 0.8em; top: 4.6em; display: flex; align-items: center; gap: 0.4em; pointer-events: none; }
+.hurt-tint { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, rgba(255, 40, 70, 0) 40%, rgba(255, 40, 70, 0.45) 100%); animation: fade-in 0.1s both; }
+
+/* ───────────────────────── Map Workshop ───────────────────────── */
+.lobby.ws { width: min(70em, 96vw); }
+.lobby .ws-inner { grid-template-columns: 1fr 1.5fr; }
+.ws-maps, .ws-edit { display: flex; flex-direction: column; gap: 0.4em; padding: 0.3em 0.6em 0.6em; max-height: calc(100vh - 17em); overflow: auto; scrollbar-width: thin; }
+.ws-map { display: flex; align-items: center; gap: 0.4em; padding: 0.3em 0.5em; border-radius: 0.9em; border: 0.14em solid rgba(138, 90, 60, 0.45); background: rgba(255, 255, 255, 0.55); }
+.ws-map.sel { background: #fff6bf; border-color: var(--sun); }
+.ws-map > img { height: 1.8em; }
+.ws-map-t { flex: 1; min-width: 0; display: grid; line-height: 1.1; }
+.ws-map-t small { font-size: 0.7em; opacity: 0.75; }
+.ws-map .btn { min-width: 0; font-size: 0.8em; }
+.ws-note { font-size: 0.74em; line-height: 1.25; opacity: 0.85; }
+.ws-h { margin: 0.4em 0 0.2em; font-size: 0.95em; }
+.ws-chips { display: flex; flex-wrap: wrap; gap: 0.3em; }
+.ws-chip { display: inline-flex; flex-direction: column; padding: 0.15em 0.6em; border-radius: 0.8em; background: rgba(255, 255, 255, 0.6); border: 0.1em solid rgba(138, 90, 60, 0.45); font-size: 0.78em; font-weight: 600; line-height: 1.1; }
+.ws-chip small { font-weight: 500; opacity: 0.7; font-size: 0.8em; }
+.ws-title { display: flex; align-items: center; gap: 0.6em; } .ws-title .col-h { margin: 0; } .ws-title small { opacity: 0.7; white-space: nowrap; }
+.ws-tabs { display: flex; gap: 0.3em; }
+.ws-tabs button { font: inherit; font-weight: 700; padding: 0.15em 1em; border-radius: 1em; border: 0.14em solid var(--cocoa-2); background: var(--cream); color: var(--cocoa); cursor: pointer; }
+.ws-tabs button.on { background: #fff6bf; border-color: var(--sun); }
+.ws-row { display: flex; align-items: center; gap: 0.4em; font-size: 0.85em; } .ws-row span { flex: 1; } .ws-row .btn { min-width: 0; font-size: 0.8em; }
+.ws-select { font: inherit; padding: 0.2em 0.4em; border-radius: 0.8em; border: 0.14em solid var(--cocoa-2); background: var(--cream); color: var(--cocoa); }
+.ws-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.4em; }
+.ws-card { position: relative; display: grid; gap: 0; padding: 0.35em 0.5em; border-radius: 0.9em; border: 0.14em solid rgba(138, 90, 60, 0.45); background: rgba(255, 255, 255, 0.5); font: inherit; color: var(--cocoa); text-align: left; cursor: pointer; opacity: 0.6; }
+.ws-card small { font-size: 0.68em; opacity: 0.75; }
+.ws-card.on { opacity: 1; background: #fff6bf; border-color: var(--sun); }
+.ws-card .tick { position: absolute; top: -0.5em; right: -0.3em; height: 1.3em; }
+.ws-list { display: grid; gap: 0.25em; }
+.ws-obj { display: flex; align-items: center; gap: 0.4em; padding: 0.15em 0.5em; border-radius: 0.7em; background: rgba(255, 255, 255, 0.5); }
+.ws-obj.off { background: #ffe3e3; }
+.ws-obj .n { flex: 1; min-width: 0; display: grid; line-height: 1.1; font-weight: 600; font-size: 0.85em; } .ws-obj .n small { font-size: 0.75em; opacity: 0.65; font-weight: 500; }
+.ws-obj .btn { min-width: 0; font-size: 0.7em; }
+.ws-step { display: flex; align-items: center; gap: 0.2em; font-size: 0.7em; } .ws-step b { min-width: 1.6em; text-align: center; }

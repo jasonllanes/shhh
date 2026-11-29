@@ -42,9 +42,15 @@ Both views capture the mouse (click the game once). Third person: mouse wheel zo
 * **Steal Mode** – thieves vs police (as described above).
 * **Serial Killer Mode** – no police; everybody is a villager-lookalike racing to steal *and* hunting each other. Shoot a rival to eliminate them; shoot a villager and you are slowed down for 5 s. First to steal enough, or the last one standing, wins.
 * **Sanity Mode** – the thieves are *ghosts* doing tasks (maths / sequence / ordering puzzles, press **E** at a task) instead of stealing; the police is a *citizen*. The citizen's sanity rises slowly and jumps when they shoot a villager; at 100 it is **ghost time** (20 s, ghosts glow) and the ghosts can kill the citizen. Citizen wins by catching the ghosts or surviving until time is up.
+* **Serial Killer knife:** you stab people next to you (3 stabs to take someone out, silent, no marker), so a rival has to be close; stabbing a villager slows you down.
+* **Team list:** the HUD names your fellow thieves / fellow police.
 * **Talking:** look at a villager (blue ring) and press **Q** to walk over and chat; hold **Q** to gesture.
 * **Online ghosts:** when you are caught, shot or killed you become a ghost: fly with WASD/Space/C, press **G** to switch between free camera, the police's view and the other players' views, **Tab** for the next one. The HUD lists the players (never their roles).
 * **Online room options:** the host picks the mode, up to 8 thief seats / 4 police seats (empty seats are bots), and either lets players pick seats (the host can move people between teams) or **Random roles**, drawn at Start.
+
+## Map Workshop
+
+**Main menu → Map Workshop** lists the three maps. **Edit** changes a map in place (the ✕ button restores the original); **Duplicate** makes a custom copy. For each map you choose which **characters** exist on it (villagers/thieves/bots and police skins) and which **objects** are hidden or added (every model the game uses is listed, by pack, with search). Custom maps show up next to the built-in ones in Play Solo and in multiplayer rooms (online the map's changes are sent with the room settings, so everybody builds the same one). Code: `src/game/customMap.js`, `workshop.js`, `src/ui/Workshop.jsx`.
 
 ## Multiplayer
 

@@ -191,6 +191,7 @@ export const netMethods = {
       case 'elim': { const p = A(m.s); if (p) this.applyEliminate(p, m.why); break }
       case 'spot': { const t = A(m.s); if (t) this.applySpot(t); break }
       case 'end': this.applyEnd(m.winner, m.reason, m.title || undefined, m.winId); break
+      case 'hurt': { const a = A(m.s); if (a) this.applyHurt(a, m.hp); break }
       case 'slow': { const a = A(m.s); if (a) this.applySlow(a); break }
       case 'own': this.netOwn(A(m.s), m.o, m.n); break
     }
@@ -203,6 +204,9 @@ export const netMethods = {
     if (m.k === 'steal') {
       const l = this.loot[m.l]
       if (l && a.kind === 'thief') this.completeSteal(a, l)
+    } else if (m.k === 'stab' && this.mode === 'killer') {
+      const t = this.seats[m.tgt - 1]
+      if (t && Math.hypot(t.x - a.x, t.z - a.z) < 3.6) this.damage(t, 34, a)
     } else if (m.k === 'shot' && this.canKill(a)) {
       if (m.tgt) { const t = this.seats[m.tgt - 1]; if (t && this.shootable(a, t)) this.hitSeat(t, a) }
       else if (m.npc) this.wrongShot(a)

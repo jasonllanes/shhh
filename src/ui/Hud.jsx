@@ -23,7 +23,7 @@ const roleInfo = (hud) => (hud.mode === 'killer' ? KILLER_ROLE : hud.mode === 's
 
 const guideRows = (thief, view, hud, aimMode) => [
   ['WASD', 'Move'], ['Shift', 'Run'], ['Esc', 'Pause'], ['Alt', 'Free mouse'],
-  ...(hud.canKill ? [['R-click', aimMode === 'hold' ? 'Hold to aim' : 'Aim (tap)'], ['Click', 'Shoot']] : []),
+  ...(hud.mode === 'killer' ? [['Click / F', 'Stab (get close)']] : hud.canKill ? [['R-click', aimMode === 'hold' ? 'Hold to aim' : 'Aim (tap)'], ['Click', 'Shoot']] : []),
   ...(thief ? [[hud.mode === 'sanity' ? 'E' : 'Hold E', hud.mode === 'sanity' ? 'Do a task' : 'Steal']] : []),
   ['E', 'Open doors'], ...(thief ? [['Q', 'Talk to a villager']] : []), ['C', 'Sit down'],
   ...(view === 'tps' ? [['Wheel', 'Camera zoom']] : []), ['V', view === 'fps' ? '3rd person' : '1st person'],
@@ -92,7 +92,14 @@ export function Hud() {
         {hud.mode === 'sanity' && <div className={`sanity ${hud.ghostT > 0 ? 'ghost' : ''}`}><b>{hud.ghostT > 0 ? `GHOST TIME ${Math.ceil(hud.ghostT)}s` : 'Citizen’s sanity'}</b><Bar value={hud.ghostT > 0 ? hud.ghostT / 20 : hud.sanity / 100} color={hud.ghostT > 0 ? 'pink' : 'cyan'} style={{ width: '12em' }} /></div>}
         {hud.mode === 'sanity' && hud.ghostT > 0 && <div className="ghost-tint" />}
         {hud.ghostView && <div className="ghost-hint pop-text">👻 Ghost · {hud.ghostView === 'free' ? 'free camera' : hud.ghostView === 'police' ? 'police view' : 'player view'} — <kbd>G</kbd> change view · <kbd>Tab</kbd> next · <kbd>Space</kbd>/<kbd>C</kbd> up/down</div>}
-        {hud.players && hud.players.length > 1 && <div className="players paper tan"><div className="guide-h"><Icon name="mail" /> Players</div>{hud.players.map((p) => <div key={p.id} className={`pl ${p.out ? 'out' : ''}`}><i className={p.mate ? 'mate' : ''} />{p.name}{p.out ? ' 👻' : ''}</div>)}</div>}
+        {hud.mode === 'killer' && <div className="hp"><Icon name="warningCircle" style={{ height: '1.4em' }} /><Bar value={hud.hp / 100} color="red" style={{ width: '9em' }} /></div>}
+        {hud.hurt && <div className="hurt-tint" />}
+        {((hud.team && hud.team.length > 1) || (hud.players && hud.players.length > 1)) && (
+          <div className="players paper tan">
+            {hud.team && hud.team.length > 1 && <><div className="guide-h"><Icon name={thief ? 'key' : 'armor'} /> {thief ? (hud.mode === 'sanity' ? 'Fellow ghosts' : 'Fellow thieves') : (hud.mode === 'sanity' ? 'Citizens' : 'Fellow police')}</div>{hud.team.map((p) => <div key={p.id} className={`pl ${p.out ? 'out' : ''}`}><i className="mate" />{p.name}{p.out ? ' 👻' : ''}</div>)}</>}
+            {hud.players && hud.players.length > 1 && <><div className="guide-h" style={{ marginTop: hud.team ? '0.4em' : 0 }}><Icon name="mail" /> Players</div>{hud.players.map((p) => <div key={p.id} className={`pl ${p.out ? 'out' : ''}`}><i className={p.mate ? 'mate' : ''} />{p.name}{p.out ? ' 👻' : ''}</div>)}</>}
+          </div>
+        )}
         {hud.mp && <div className="mp-chip"><span>{hud.mp.players} player{hud.mp.players === 1 ? '' : 's'}</span><i className={hud.mp.link}>{hud.mp.link === 'direct' ? 'Direct' : hud.mp.link === 'relay' ? 'Relay' : 'Linking…'}</i>{hud.spectating && <span>· watching</span>}</div>}
 
         <div className="hud-left">

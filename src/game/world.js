@@ -7,13 +7,14 @@ import { buildForestMap } from './maps/forest.js'
 import { buildOfficeMap } from './maps/office.js'
 import { TOPS } from './maps/propTops.js'
 import { size as propSize } from './maps/propSizes.js'
+import { applyCustomMap } from './customMap.js'
 
 export { mulberry32 }
 export let BOUNDS = 50                // playable radius
 export const AGENT_R = 0.42
 export const world = {}
 
-export function loadMap(id, seed = 1) {
+export function loadMap(id, seed = 1, custom = null) {
   for (let attempt = 0; attempt < 12; attempt++) {
     for (const k of Object.keys(world)) delete world[k]
     Object.assign(world, { id, colliders: [], posts: [], lootSpots: [], zones: [], doors: [] })
@@ -27,6 +28,7 @@ export function loadMap(id, seed = 1) {
     }
     world.cfg = id === 'dungeon' ? buildDungeonMap(ctx) : id === 'office' ? buildOfficeMap(ctx) : buildForestMap(ctx)
     BOUNDS = world.cfg.bounds
+    if (custom) applyCustomMap(world, custom, seed + attempt, propSize, mulberry32)       // Map Workshop changes
     fitSeats()
     // quick-reject boxes for the line-of-sight tests
     for (const c of world.colliders) {

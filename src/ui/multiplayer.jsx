@@ -6,6 +6,7 @@ import { Btn, Icon, Ribbon, Stepper, Toggle } from './kit.jsx'
 import { Setting, MAPS, VIEWS, MODES, MODE_INFO } from './screens.jsx'
 import { sfx, unlockAudio, startMusic } from '../game/sfx.js'
 import { requestLock, input } from '../game/input.js'
+import { useWorkshop, mapCards } from '../game/workshop.js'
 
 const pretty = (c) => (c && c.length > 3 ? `${c.slice(0, 3)}-${c.slice(3)}` : c || '')
 const stopKeys = (e) => e.stopPropagation()
@@ -107,6 +108,7 @@ export function RoomLobby() {
   const link = `${location.origin}${location.pathname}?room=${snap.code}${snap.backend === 'local' ? '&mp=local' : ''}`
   const thieves = slotIds(s).filter((x) => x[0] === 'T'), police = slotIds(s).filter((x) => x[0] === 'P')
   const random = s.roles === 'random'
+  const cards = mapCards(useWorkshop((st) => st.maps))
   const killer = s.mode === 'killer'
   const unseated = random ? [] : snap.members.filter((m) => !m.slot)
   const hostName = snap.members.find((m) => m.host)?.name || 'the host'
@@ -179,11 +181,11 @@ export function RoomLobby() {
               <div className="mode-info">{MODE_INFO[s.mode]}</div>
               <h3 className="col-h" style={{ marginTop: '0.6em' }}><Icon name="shop" /> Map</h3>
               <div className="map-grid three">
-                {MAPS.map((m) => (
-                  <button key={m.id} className={`map-card ${s.map === m.id ? 'sel' : ''}`} disabled={lock} onClick={() => { sfx.pop(); set({ map: m.id }) }}>
+                {cards.map((m) => (
+                  <button key={m.cid} className={`map-card ${(s.customId || s.map) === m.cid ? 'sel' : ''}`} disabled={lock} onClick={() => { sfx.pop(); set({ map: m.base, custom: m.custom, customId: m.cid }) }}>
                     <Icon name={m.icon} />
                     <div><div className="nm">{m.name}</div><div className="ds">{m.desc}</div></div>
-                    {s.map === m.id && <Icon name="tickV2" className="tick" />}
+                    {(s.customId || s.map) === m.cid && <Icon name="tickV2" className="tick" />}
                   </button>
                 ))}
               </div>

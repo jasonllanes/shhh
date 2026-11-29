@@ -3,6 +3,7 @@ import { useStore } from '../game/store.js'
 import { Btn, Icon, Ribbon, Round, Stepper, Toggle, Bar, Bubbles, asset } from './kit.jsx'
 import { sfx, unlockAudio, startMusic } from '../game/sfx.js'
 import { requestLock, input } from '../game/input.js'
+import { useWorkshop, mapCards } from '../game/workshop.js'
 
 // The round "Shhh" badge (Assets/Images/Logo.webp, cropped to a circle)
 const Logo = ({ className = '' }) => <img src={asset('logo.png')} className={`logo-img ${className}`} alt="Shhh" draggable={false} />
@@ -34,6 +35,7 @@ export function Title() {
           <div className="menu-buttons">
             <Btn color="green" size="big" icon="adventure" sound="confirm" onClick={() => { unlockAudio(); startMusic(); go('lobby') }}>Play Solo</Btn>
             <Btn color="blue" icon="mail" sound="confirm" onClick={() => { unlockAudio(); startMusic(); go('mp') }}>Multiplayer</Btn>
+            <Btn color="purple" size="small" icon="shop" sound="confirm" onClick={() => { unlockAudio(); startMusic(); go('workshop') }}>Map Workshop</Btn>
             <div className="menu-row">
               <Btn color="yellow" size="small" icon="mail" onClick={() => setAbout(true)}>About</Btn>
               <Btn color="cyan" size="small" icon="options" onClick={() => setHelp(true)}>Help</Btn>
@@ -115,6 +117,7 @@ export function Setting({ icon, name, desc, children }) {
 export function Lobby() {
   const { settings: s, setSettings, go, start } = useStore()
   const role = s.role
+  const cards = mapCards(useWorkshop((st) => st.maps))
   const slots = useMemo(() => {
     const out = []
     const killer = s.mode === 'killer'
@@ -168,11 +171,11 @@ export function Lobby() {
               <div className="mode-info">{MODE_INFO[s.mode]}</div>
               <h3 className="col-h" style={{ marginTop: '0.6em' }}><Icon name="shop" /> Map</h3>
               <div className="map-grid three">
-                {MAPS.map((m) => (
-                  <button key={m.id} className={`map-card ${s.map === m.id ? 'sel' : ''}`} onClick={() => { sfx.pop(); setSettings({ map: m.id }) }}>
+                {cards.map((m) => (
+                  <button key={m.cid} className={`map-card ${(s.customId || s.map) === m.cid ? 'sel' : ''}`} onClick={() => { sfx.pop(); setSettings({ map: m.base, custom: m.custom, customId: m.cid }) }}>
                     <Icon name={m.icon} />
                     <div><div className="nm">{m.name}</div><div className="ds">{m.desc}</div></div>
-                    {s.map === m.id && <Icon name="tickV2" className="tick" />}
+                    {(s.customId || s.map) === m.cid && <Icon name="tickV2" className="tick" />}
                   </button>
                 ))}
               </div>

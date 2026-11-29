@@ -11,6 +11,7 @@ import { Result } from './ui/Result.jsx'
 import { MultiplayerMenu, RoomLobby } from './ui/multiplayer.jsx'
 import { FeedbackHost } from './ui/Feedback.jsx'
 import { Puzzle } from './ui/Puzzle.jsx'
+import { Workshop } from './ui/Workshop.jsx'
 import { inviteFromUrl } from './net/config.js'
 import { Bubbles, Round } from './ui/kit.jsx'
 import { setMuted, unlockAudio, startMusic, setMusicTrack } from './game/sfx.js'
@@ -57,7 +58,7 @@ export default function App() {
     return () => { alive = false }
   }, [])
 
-  const menu = screen === 'title' || screen === 'lobby' || screen === 'mp' || screen === 'room'
+  const menu = screen === 'title' || screen === 'lobby' || screen === 'mp' || screen === 'room' || screen === 'workshop'
   const st = useStore.getState()
   return (
     <>
@@ -68,6 +69,7 @@ export default function App() {
       {screen === 'lobby' && <Lobby />}
       {screen === 'mp' && <MultiplayerMenu />}
       {screen === 'room' && <RoomLobby />}
+      {screen === 'workshop' && <Workshop />}
       {(screen === 'playing' || screen === 'result') && <Hud />}
       {screen === 'result' && <Result />}
       {screen === 'playing' && <Puzzle />}

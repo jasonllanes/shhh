@@ -32,7 +32,7 @@ export const useNet = create((set, get) => ({
     try {
       // the new room starts from the rules last used in Play Solo (the host can change everything in the room lobby)
       const s = useStore.getState().settings
-      await r.create({ mode: s.mode, map: s.map, thieves: s.thieves, police: s.police, npcs: s.npcs, loot: s.loot, minutes: s.minutes, alerts: s.alerts, instant: s.instant })
+      await r.create({ mode: s.mode, custom: s.custom, customId: s.customId, map: s.map, thieves: s.thieves, police: s.police, npcs: s.npcs, loot: s.loot, minutes: s.minutes, alerts: s.alerts, instant: s.instant })
     } catch (e) { set({ busy: false, error: e.message || String(e) }); return }
     attach(r)
     set({ busy: false })
