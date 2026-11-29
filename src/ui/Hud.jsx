@@ -25,7 +25,7 @@ const guideRows = (thief, view, hud, aimMode) => [
   ['WASD', 'Move'], ['Shift', 'Run'], ['Esc', 'Pause'], ['Alt', 'Free mouse'],
   ...(hud.canKill ? [['R-click', aimMode === 'hold' ? 'Hold to aim' : 'Aim (tap)'], ['Click', 'Shoot']] : []),
   ...(thief ? [[hud.mode === 'sanity' ? 'E' : 'Hold E', hud.mode === 'sanity' ? 'Do a task' : 'Steal']] : []),
-  ['E', 'Open doors'], ['Q', 'Talk to a villager'], ['C', 'Sit down'],
+  ['E', 'Open doors'], ...(thief ? [['Q', 'Talk to a villager']] : []), ['C', 'Sit down'],
   ...(view === 'tps' ? [['Wheel', 'Camera zoom']] : []), ['V', view === 'fps' ? '3rd person' : '1st person'],
 ]
 

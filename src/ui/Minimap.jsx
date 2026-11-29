@@ -69,7 +69,7 @@ export function Minimap() {
       }
       // treasure
       for (const l of sim.loot) {
-        if (l.taken) continue
+        if (l.taken || (h.kind === 'police' && sim.status !== 'ended')) continue
         ctx.save(); ctx.translate(l.x, l.z); ctx.rotate(Math.PI / 4)
         ctx.fillStyle = '#ffd23f'; ctx.strokeStyle = '#7a4a00'; ctx.lineWidth = 0.35
         ctx.fillRect(-1, -1, 2, 2); ctx.strokeRect(-1, -1, 2, 2); ctx.restore()

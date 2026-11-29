@@ -54,7 +54,7 @@ export function loadMap(id, seed = 1) {
 const SEAT_RE = /(^|\/)(Chair|chair|Stool|stool)|couch|armchair|WoodLog|TreeStump/
 const FRONT_RE = /(^|\/)(Chair|chair)|couch|armchair/
 function seatHeight(key, s) {
-  if (/couch|armchair/.test(key)) return 0.45 * s
+  if (/couch|armchair/.test(key)) return 0.6 * s                  // (measured: the cushion top is ~0.62 at scale 1)
   if (key === 'dun/chair') return 0.5
   const t = TOPS[key]
   if (t) return t[0] * s
@@ -64,8 +64,10 @@ function fitSeats() {
   const list = []
   const add = (key, x, y, z, yaw, s) => {
     if (!SEAT_RE.test(key)) return
-    const t = TOPS[key], cs = Math.cos(yaw), sn = Math.sin(yaw), cx = t ? t[1] * s : 0, cz = t ? t[2] * s : 0
-    list.push({ key, x: x + cx * cs + cz * sn, z: z - cx * sn + cz * cs, y, yaw, h: seatHeight(key, s) })
+    const t = TOPS[key], cs = Math.cos(yaw), sn = Math.sin(yaw)
+    const sofa = /couch|armchair/.test(key)                              // (their measured top is the backrest: the seat is the front cushion, ~0.38 forward of the middle)
+    const cx = !sofa && t ? t[1] * s : 0, cz = sofa ? 0.38 * s : t ? t[2] * s : 0
+    list.push({ key, sofa, s, used: 0, x: x + cx * cs + cz * sn, z: z - cx * sn + cz * cs, y, yaw, h: seatHeight(key, s) })
   }
   for (const p of world.pieces || []) add(p.k, p.x, p.y, p.z, p.yaw, p.s)
   for (const p of world.dungeon?.pieces || []) add('dun/' + p.n, p.x, p.y, p.z, p.yaw, 1)
@@ -73,7 +75,13 @@ function fitSeats() {
     if (post.kind !== 'sit' && post.kind !== 'desk') continue
     let best = null, bd = 0.95
     for (const q of list) { const d = Math.hypot(q.x - post.x, q.z - post.z); if (d < bd) { bd = d; best = q } }
-    if (best) { post.seat = best.y + best.h; if (FRONT_RE.test(best.key)) post.yaw = best.yaw }
+    if (best) {
+      post.seat = best.y + best.h; if (FRONT_RE.test(best.key)) post.yaw = best.yaw
+      if (best.sofa) {                                                     // sit on the cushion itself; two sitters on one couch take different places
+        const off = best.key.includes('armchair') ? 0 : [0, -0.7, 0.7][best.used++ % 3] * best.s
+        post.x = best.x + off * Math.cos(best.yaw); post.z = best.z - off * Math.sin(best.yaw)
+      }
+    }
     else post.seat = 0.3
   }
 }

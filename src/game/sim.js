@@ -966,7 +966,8 @@ export class Sim {
         return
       }
     }
-    if (consume('KeyQ') && this.chatTarget && !a.sitting && !a.stealing) this.startChat(a, this.chatTarget)
+    const talker = a.kind !== 'police'                       // only the ones who blend in (thieves) talk; police and the citizen do not
+    if (consume('KeyQ') && talker && this.chatTarget && !a.sitting && !a.stealing) this.startChat(a, this.chatTarget)
     if (a.chatGo) {                                         // walking up to the villager by itself
       const n = a.chatGo
       if (ml > 0 || a.stealing || !n.alive || n.hidden) this.cancelChat(a)
@@ -982,7 +983,7 @@ export class Sim {
       }
     }
     if (a.chatT > 0) { a.chatT -= dt; if (ml > 0 || a.stealing) a.chatT = 0; if (a.chatT <= 0) this.endNpcTalk(a) }
-    a.emoting = (held('KeyQ') || a.chatT > 0) && ml === 0 && !a.sitting       // chat (everyone can)
+    a.emoting = talker && (held('KeyQ') || a.chatT > 0) && ml === 0 && !a.sitting       // chat (everyone can)
     a.actor.target.sit = a.sitting ? 1 : 0
     const ePress = consume('KeyE')
     // --- steal
@@ -1132,7 +1133,7 @@ export class Sim {
   updateChatTarget() {
     const h = this.human
     let target = null
-    if (h && h.human && !this.demo && this.status === 'playing' && !this.paused && !this.uiPaused && !this.puzzleOpen && this.camera && !h.sitting && !h.seatGo && !h.chatGo && h.alive && !this.spectating) {
+    if (h && h.human && h.kind !== 'police' && !this.demo && this.status === 'playing' && !this.paused && !this.uiPaused && !this.puzzleOpen && this.camera && !h.sitting && !h.seatGo && !h.chatGo && h.alive && !this.spectating) {
       const o = this.camera.position
       const d = this._d.set(0, 0, 0.5).unproject(this.camera).sub(o).normalize()
       let best = 1e9
@@ -1452,6 +1453,7 @@ export class Sim {
       l.item.position.y = 0.025 + (Math.sin(l.bob * 2.2) * 0.5 + 0.5) * 0.04
       l.item.rotation.y += dt * 0.9
       const m = l.marker
+      m.group.visible = !(this.human?.kind === 'police' && this.status !== 'ended')       // the police do not get the treasure's glow
       m.ring.scale.setScalar(1 + Math.sin(l.bob * 3) * 0.07)
       m.sparks.forEach((s, i) => {
         const a = l.bob * 1.6 + (i * Math.PI * 2) / 3
