@@ -645,9 +645,14 @@ body.touch .hud .prompt { bottom: 8em; }
 }
 
 /* a phone held sideways is only ~390px tall: the title becomes two columns and the credits go */
-@media (max-height: 520px) {
-  .title-col { flex-direction: row; gap: 2.4em; transform: none; }
-  .title-col .logo-img { width: min(15em, 70vh); }
+@media (max-height: 520px), (orientation: landscape) and (pointer: coarse) {
+  .title-wrap { place-items: center stretch; padding: 0 5vw; }
+  .title-col { flex-direction: row; justify-content: space-between; align-items: center; gap: 2em; transform: none; width: 100%; max-width: 70em; margin: 0 auto; }
+  .title-col .logo-img { width: min(22em, 72vh); }
+  .menu-buttons { margin-top: 0; flex: 0 0 auto; }
+  .menu-buttons .btn.big { font-size: 1.45em; }
+  .menu-buttons .btn { min-width: 8em; }
+  .menu-row .btn { min-width: 3.6em; }
   .title-col .wordmark { display: none; }
   .menu-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 0.1em 0.5em; align-items: center; justify-items: center; }
   .menu-buttons > .btn.big { grid-column: 1 / -1; }
@@ -686,3 +691,8 @@ body.touch .hud, body.touch .pause, body.touch .modal-wrap { padding-left: env(s
   body.touch .pause .box { transform: scale(0.8); transform-origin: center; max-height: 100dvh; }
 }
 html, body { height: 100dvh; }
+
+/* exit-fullscreen corner button (touch only, while fullscreen) */
+.fs-exit { position: fixed; top: 0; right: 0; z-index: 95; width: 2.4em; height: 2.4em; display: grid; place-items: center; border: 0; border-bottom-left-radius: 0.9em; background: rgba(58, 37, 66, 0.55); color: #fff; font: inherit; font-size: 0.9em; font-weight: 700; padding: 0; cursor: pointer; touch-action: manipulation; }
+body.touch .hud-right { top: 2.6em; }
+body.touch .corner, body.touch .corner.ingame { top: 0.4em; right: 3.4em; }

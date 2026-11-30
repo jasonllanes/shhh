@@ -12,7 +12,7 @@ import { MultiplayerMenu, RoomLobby } from './ui/multiplayer.jsx'
 import { FeedbackHost } from './ui/Feedback.jsx'
 import { Puzzle } from './ui/Puzzle.jsx'
 import { ControlsPanel } from './ui/Controls.jsx'
-import { getControls, enterTouchScreen } from './game/controls.js'
+import { getControls, enterTouchScreen, leaveTouchScreen, fsDeclined, declineFullscreen, useControlMode, useFullscreen } from './game/controls.js'
 import { Workshop, WorkshopEditor } from './ui/Workshop.jsx'
 import { inviteFromUrl } from './net/config.js'
 import { Bubbles, Round } from './ui/kit.jsx'
@@ -30,13 +30,18 @@ export default function App() {
   const muted = useStore((s) => s.muted)
   const activeMap = useStore((s) => s.activeMap)
   const mode = useStore((s) => s.settings.mode)
+  const touch = useControlMode() === 'touch'
+  const fs = useFullscreen()
 
   // browsers only allow sound after a first click or key press: that one starts the music
   useEffect(() => {
-    const go = () => { unlockAudio(); startMusic(); if (getControls() === 'touch') enterTouchScreen() }
+    const go = () => { unlockAudio(); startMusic() }
     window.addEventListener('pointerdown', go, { once: true })
     window.addEventListener('keydown', go, { once: true })
-    return () => { window.removeEventListener('pointerdown', go); window.removeEventListener('keydown', go) }
+    // touch + sideways: the next tap goes fullscreen by itself (browsers only allow it from a tap), unless the player just left it
+    const auto = () => { if (getControls() === 'touch' && !fsDeclined() && window.innerWidth > window.innerHeight) enterTouchScreen() }
+    window.addEventListener('pointerup', auto)
+    return () => { window.removeEventListener('pointerdown', go); window.removeEventListener('keydown', go); window.removeEventListener('pointerup', auto) }
   }, [])
   useEffect(() => { setMusicTrack(screen === 'playing' || screen === 'result' ? (mode === 'sanity' ? 'devil' : MAP_MUSIC[activeMap] || 'blossom') : 'blossom') }, [screen, activeMap, mode])
 
@@ -84,6 +89,7 @@ export default function App() {
       {showHelp && <Help />}
       {showAbout && <About />}
       {showControls && <ControlsPanel />}
+      {touch && fs && <button type="button" className="fs-exit" aria-label="Exit fullscreen" onClick={() => { declineFullscreen(); leaveTouchScreen() }}>✕</button>}
       <div className="rotate-note"><div className="paper tan">📱 Turn your phone sideways to play</div></div>
       {screen !== 'loading' && (
         <div className={`corner ${screen === 'playing' || screen === 'result' ? 'ingame' : ''}`}>

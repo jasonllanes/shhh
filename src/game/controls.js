@@ -24,6 +24,10 @@ export function enterTouchScreen() {
     else screen.orientation?.lock?.('landscape')?.catch(() => {})
   } catch { /* not supported here */ }
 }
+let declined = false          // the player left fullscreen on purpose: don't pull them back in until they turn the phone again
+export const fsDeclined = () => declined
+export const declineFullscreen = () => { declined = true }
+try { window.addEventListener('orientationchange', () => { declined = false }) } catch { /* ignore */ }
 export function leaveTouchScreen() {
   try { screen.orientation?.unlock?.() } catch { /* ignore */ }
   try { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}) } catch { /* ignore */ }
@@ -35,6 +39,7 @@ export const canFullscreen = () => { try { const el = document.documentElement; 
 export function toggleFullscreen() {
   try {
     const el = document.documentElement
+    declined = !!fsEl()
     if (fsEl()) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); try { screen.orientation?.unlock?.() } catch { /* ignore */ } return }
     const req = el.requestFullscreen || el.webkitRequestFullscreen
     const r = req.call(el, { navigationUI: 'hide' })
