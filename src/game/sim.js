@@ -465,7 +465,28 @@ export class Sim {
 
   civilThink(a, dt) {
     switch (a.st) {
-      case 'choose': if (a.kind === 'npc' && Math.random() < 0.14 && this.tryPair(a)) break; this.pickPost(a); break
+      case 'choose':
+        if (a.taskLoot) this.endNpcTask(a)
+        if (this.npcTaskStart(a)) break
+        if (a.kind === 'npc' && Math.random() < 0.14 && this.tryPair(a)) break; this.pickPost(a); break
+      case 'taskgo': {
+        const l = a.taskLoot
+        if (!l || l.taken) { a.st = 'choose'; break }
+        const arrived = this.follow(a, dt, a.walkSpeed)
+        if (a.aborted) { a.aborted = false; a.st = 'choose'; break }
+        if (arrived || Math.hypot(l.x - a.x, l.z - a.z) < STEAL_REACH - 0.6) { a.speed = 0; a.st = 'taskdo'; a.t = STEAL_TIME + rand(-0.4, 0.6) }
+        break
+      }
+      case 'taskdo': {
+        const l = a.taskLoot
+        if (!l || l.taken) { a.st = 'choose'; break }
+        a.speed = 0; a.stealing = true
+        a.yaw = turnToward(a.yaw, Math.atan2(l.x - a.x, l.z - a.z), 8 * dt)
+        a.actor.ov.stealDir.set(Math.sin(a.yaw), 0, Math.cos(a.yaw)); a.actor.target.steal = 1
+        a.t -= dt
+        if (a.t <= 0) { const done = l; this.endNpcTask(a); a.st = 'choose'; this.npcTaskDone(a, done) }
+        break
+      }
       case 'wait': a.t -= dt; a.speed = 0; if (a.t <= 0) a.st = 'choose'; break
       case 'go': if (this.follow(a, dt, a.walkSpeed)) this.arrive(a); break
       case 'work':
@@ -520,6 +541,53 @@ export class Sim {
         break
       default: a.st = 'choose'
     }
+  }
+
+  // ---- villagers doing the same "task" a thief does -----------------------------------------------------------
+  // Some villagers (not all of them) have the treasure spots among their chores: they walk up and go through the very same motions a thief does.
+  // So the stealing animation alone proves nothing. When they finish, the item is gone for the thieves too and a new treasure turns up elsewhere.
+  isTaskNpc(a) { return a.kind === 'npc' && (a.id * 7) % 10 < 4 }
+  npcTaskStart(a) {
+    if (this.demo || this.mode !== 'steal' || a.kind !== 'npc' || !this.isTaskNpc(a) || (this.net && !this.isAuth) || this.status !== 'playing') return false
+    if ((a.taskCd = (a.taskCd || 0)) > this.time || (this.npcTaskNext || 25) > this.time || Math.random() > 0.3) return false
+    const options = this.loot.filter((l) => !l.taken && !l.claimed)
+    if (options.length <= 1) return false                                   // (never take the very last one)
+    options.sort((p, q) => dist(a, p) - dist(a, q))
+    const l = options[Math.floor(Math.random() * Math.min(3, options.length))]
+    if (dist(a, l) > 70) return false
+    l.claimed = a.id; a.taskLoot = l
+    this.setPath(a, l.x, l.z, false, 0.2); a.path.pop()
+    if (!a.path.length) a.path = [{ x: a.x, z: a.z }]
+    a.st = 'taskgo'; a.taskCd = this.time + rand(60, 100); this.npcTaskNext = this.time + rand(35, 60)        // (one villager at a time, so the treasure does not drain away)
+    return true
+  }
+  endNpcTask(a) {
+    const l = a.taskLoot
+    if (l && l.claimed === a.id) l.claimed = null
+    a.taskLoot = null; a.stealing = false; a.actor.target.steal = 0
+  }
+  npcTaskDone(a, l) {
+    if (l.taken || (this.net && !this.isAuth)) return
+    const used = new Set(this.loot.map((x) => x.spot.id))
+    const free = world.lootSpots.filter((sp) => !used.has(sp.id) && this.loot.every((x) => x.taken || Math.hypot(x.x - sp.x, x.z - sp.z) > 8))
+    const n = free.length ? free[Math.floor(Math.random() * free.length)].id : -1
+    this.netEmit({ k: 'npctask', s: a.id, l: l.id, n })
+    this.applyNpcTask(a, l, n)
+  }
+  applyNpcTask(a, l, n) {
+    if (l.taken) return
+    l.taken = true; l.lost = true; l.group.visible = false; l.claimed = null
+    this.fx.burst(l.x, l.spot.y + 0.5, l.z, '#b8b8c8', 14, 2.8, 1.0)
+    const mine = this.human?.kind === 'thief'
+    if (mine) this.toast(`A villager made off with the ${l.spot.name}!`, 'bad', lootIcons[l.spot.kind])
+    const sp = n >= 0 ? world.lootSpots[n] : null
+    if (sp) {
+      this.addLoot(sp)
+      if (mine) this.toast(`New treasure spotted: ${sp.name}`, 'good', lootIcons[sp.kind])
+    }
+    const left = this.loot.filter((x) => !x.taken).length
+    if (this.target - this.stolen > left) this.target = this.stolen + left
+    if (this.isAuth) this.checkEnd()
   }
 
   // --------------------------------------------------------- thief bots ----
@@ -1524,7 +1592,7 @@ export class Sim {
   }
 
   witnessTick() {
-    if (this.mode !== 'steal') return                        // (being seen stealing only matters in Steal Mode)
+    if (this.mode !== 'steal' || !this.settings.instant) return   // (Steal Mode only; and the stealing motion alone proves nothing, villagers do it too: only the strict "red-handed" rule uses it)
     const cops = this.livePolice()
     for (const t of this.agents) {
       if (t.kind !== 'thief' || t.caught || !t.stealing || t.hidden) continue
@@ -2036,7 +2104,7 @@ export class Sim {
       paused: this.paused || this.uiPaused,
       mp: this.net ? this.netHud() : null,
       spectating: this.spectating,
-      tasks: this.loot.map((l) => ({ id: l.id, kind: l.spot.kind, name: l.spot.name, zone: l.spot.zone, taken: l.taken })),
+      tasks: this.loot.map((l) => ({ id: l.id, kind: l.spot.kind, name: l.spot.name, zone: l.spot.zone, taken: l.taken })).filter((t) => !this.loot[t.id].lost),
     }
   }
 

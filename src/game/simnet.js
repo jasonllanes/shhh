@@ -191,6 +191,7 @@ export const netMethods = {
     const A = (id) => this.seats[id - 1]
     switch (m.k) {
       case 'steal': { const a = A(m.s), l = this.loot[m.l]; if (a && l) this.applySteal(a, l, m.al); break }
+      case 'npctask': { const l = this.loot[m.l]; if (l) this.applyNpcTask(null, l, m.n); break }
       case 'catch': { const t = A(m.s); if (t) this.applyCatch(t, A(m.by), m.how); break }
       case 'elim': { const p = A(m.s); if (p) this.applyEliminate(p, m.why); break }
       case 'spot': { const t = A(m.s); if (t) this.applySpot(t); break }
