@@ -215,7 +215,11 @@ export function Hud() {
       {hud.cine && (
         <div className="cine">
           <div className="cine-bar top" /><div className="cine-bar bot" />
-          <div className="cine-cap"><b>{hud.cine.who}</b> {hud.cine.who === 'You' ? 'fired at an innocent villager…' : 'fired at an innocent villager…'}{hud.cine.phase !== 'fly' && <div className="cine-sub">{hud.cine.who === 'You' ? 'That was no thief. You are out!' : 'That was no thief. The officer is out!'}</div>}</div>
+          <div className="cine-cap">
+            {hud.cine.kind === 'catch'
+              ? <><b>{hud.cine.who}</b> takes the shot…{hud.cine.phase !== 'fly' && <div className="cine-sub">{hud.cine.you ? 'You are caught!' : 'Got the last thief!'}</div>}</>
+              : <><b>{hud.cine.who}</b> fired at an innocent villager…{hud.cine.phase !== 'fly' && <div className="cine-sub">{hud.cine.who === 'You' ? 'That was no thief. You are out!' : 'That was no thief. The officer is out!'}</div>}</>}
+          </div>
         </div>
       )}
       {touch && !paused && !hud.cine && (hud.status === 'playing' || hud.status === 'ended') && <TouchControls hud={hud.status === 'playing' ? hud : { ...hud, canKill: false }} lookOnly={hud.status !== 'playing'} />}

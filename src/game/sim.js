@@ -903,7 +903,10 @@ export class Sim {
   // ------------------------------------------------------------- rules ----
   // the shot that costs the last officer the round gets a slow-motion ending (offline only)
   wantsCine(shooter, target) {
-    return !this.demo && !this.net && !this.cine && this.status === 'playing' && this.mode === 'steal' && target.kind === 'npc' && shooter.kind === 'police' && shooter.alive && this.livePolice().length === 1
+    if (this.demo || this.net || this.cine || this.status !== 'playing' || this.mode !== 'steal' || shooter.kind !== 'police' || !shooter.alive) return false
+    if (target.kind === 'npc') return this.livePolice().length === 1                                          // the last officer shoots a villager: the round is lost
+    if (target.kind === 'thief') { const free = this.freeThieves(); return !target.caught && free.length === 1 && free[0] === target }   // the last free thief is hit: the round is won
+    return false
   }
 
   beginCine(shooter, target) {
@@ -915,12 +918,13 @@ export class Sim {
     const tail = mesh(new THREE.BoxGeometry(0.05, 0.05, 1.1), '#ffb347', { mat: { emissive: '#ff8a1f', emissiveIntensity: 1.2, transparent: true, opacity: 0.75 }, cast: false, receive: false }); tail.position.z = -0.6; bullet.add(tail)
     bullet.position.copy(from); bullet.lookAt(to); this.root.add(bullet)
     // a beam of light over the officer who made the mistake
-    const beam = mesh(new THREE.CylinderGeometry(0.45, 0.45, 9, 16, 1, true), '#ff4d6d', { mat: { emissive: '#ff2d55', emissiveIntensity: 1.2, transparent: true, opacity: 0.38, side: THREE.DoubleSide }, cast: false, receive: false })
+    const catchIt = target.kind === 'thief'
+    const beam = mesh(new THREE.CylinderGeometry(0.45, 0.45, 9, 16, 1, true), catchIt ? '#7be07b' : '#ff4d6d', { mat: { emissive: catchIt ? '#3ddc6a' : '#ff2d55', emissiveIntensity: 1.2, transparent: true, opacity: 0.38, side: THREE.DoubleSide }, cast: false, receive: false })
     beam.position.set(shooter.x, groundHeight(shooter.x, shooter.z) + 4.5, shooter.z); this.root.add(beam)
     for (const l of this.fx.lines) { l.life = 0; l.m.visible = false }
     for (const q of this.fx.arrows) { q.life = 0; q.m.visible = false }
-    this.cine = { t: 0, shooter, target, from, to, bullet, beam, phase: 'fly', fly: 2.6, impact: 1.8, scale: 0.12, camPos: this.camera ? this.camera.position.clone() : from.clone().add(new THREE.Vector3(0, 3, 4)), camLook: from.clone(), name: shooter.human ? 'You' : shooter.name }
-    this.fx.ring(shooter.x, shooter.z, '#ff4d6d', 5, 1.4)
+    this.cine = { t: 0, shooter, target, from, to, bullet, beam, phase: 'fly', fly: 2.6, impact: 1.8, scale: 0.12, camPos: this.camera ? this.camera.position.clone() : from.clone().add(new THREE.Vector3(0, 3, 4)), camLook: from.clone(), name: shooter.human ? 'You' : shooter.name, kind: target.kind === 'thief' ? 'catch' : 'wrong' }
+    this.fx.ring(shooter.x, shooter.z, catchIt ? '#7be07b' : '#ff4d6d', 5, 1.4)
     this.lookAt = null; input.lmbPressed = false
   }
 
@@ -942,10 +946,11 @@ export class Sim {
       c.camPos.lerp(wantPos, Math.min(1, rdt * 2.2)); c.camLook.lerp(wantLook, Math.min(1, rdt * 4))
       if (k >= 1) this.cineImpact()
     } else if (c.phase === 'impact' || c.phase === 'hold') {
-      c.scale += ((c.phase === 'impact' ? 0.25 : 1) - c.scale) * Math.min(1, rdt * 1.5)
+      c.scale += ((c.phase === 'impact' || (c.phase === 'hold' && c.t < c.fly + c.impact) ? 0.25 : 1) - c.scale) * Math.min(1, rdt * 1.5)
       const wantPos = c.to.clone().addScaledVector(side, 3.2).addScaledVector(dir, -2.2).add(new THREE.Vector3(0, 0.9, 0))
       c.camPos.lerp(wantPos, Math.min(1, rdt * 2.0)); c.camLook.lerp(c.to.clone().add(new THREE.Vector3(0, 0.2, 0)), Math.min(1, rdt * 3))
       if (c.phase === 'impact' && c.t >= c.fly + c.impact) { c.phase = 'hold'; this.eliminatePolice(c.shooter, 'innocent') }
+      if (c.phase === 'hold' && c.kind === 'catch') c.beam.material.color.set('#7be07b')
     }
     c.beam.material.opacity = 0.3 + Math.sin(this.time * 6) * 0.1
     c.beam.position.y = groundHeight(c.shooter.x, c.shooter.z) + 4.5
@@ -956,6 +961,12 @@ export class Sim {
     c.phase = 'impact'
     if (c.bullet) { this.root.remove(c.bullet); c.bullet = null }
     const t = c.target
+    if (c.kind === 'catch') {                                                  // the last thief goes down: the bullet decides the round
+      this.fx.burst(t.x, 1.0, t.z, '#ffe27a', 22, 3.6, 1.3); this.fx.ring(t.x, t.z, '#7be07b', 5, 1.2)
+      c.phase = 'hold'
+      this.hitSeat(t, c.shooter)
+      return
+    }
     t.alive = false; t.speed = 0; this.clearPose(t); this.releasePost(t)
     t.actor.target.fall = 1; t.actor.frozen = false
     this.fx.burst(t.x, 1.0, t.z, '#ff7a90', 22, 3.6, 1.3); this.fx.ring(t.x, t.z, '#ff4d6d', 5, 1.2)
@@ -2283,7 +2294,7 @@ export class Sim {
       target: this.target,
       role: (this.spectating && this.me ? this.me : h)?.kind || null,
       mode: this.mode, sanity: this.sanity, ghostT: this.ghostT,
-      cine: this.cine ? { who: this.cine.name, phase: this.cine.phase } : null,
+      cine: this.cine ? { who: this.cine.name, phase: this.cine.phase, kind: this.cine.kind, you: !!this.cine.target.human } : null,
       alive: this.mode === 'killer' ? this.freeThieves().length : 0,
       canKill: !!h && this.canKill(h),
       scoped: this.scoped,
