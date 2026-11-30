@@ -3,7 +3,7 @@ import { useStore } from '../game/store.js'
 import { Btn, Icon, Ribbon } from './kit.jsx'
 import { sfx } from '../game/sfx.js'
 import { ACTIONS, RESERVED, keyName, setBind, resetBinds, useBinds, isDefault } from '../game/keymap.js'
-import { useControlMode, setControlMode, useLayout, setLayout, resetLayout, layoutIsDefault } from '../game/controls.js'
+import { useControlMode, setControlMode, canFullscreen, toggleFullscreen, useFullscreen, useLayout, setLayout, resetLayout, layoutIsDefault } from '../game/controls.js'
 import { TouchControls } from './TouchControls.jsx'
 
 const MOUSE = [['Mouse', 'Look around'], ['Left click', 'Shoot / stab · pick a seat'], ['Right click', 'Aim (tap or hold: set in the pause menu)'], ['Wheel', 'Zoom the camera (3rd person)'], ['Alt', 'Free the mouse cursor'], ['Esc', 'Pause'], ['← →', 'Turn the camera']]
@@ -44,6 +44,7 @@ export function ControlsPanel() {
   const setShow = useStore((s) => s.setShowControls)
   const close = () => setShow(false)
   const mode = useControlMode()
+  const fs = useFullscreen()
   const binds = useBinds()
   const layout = useLayout()
   const [listen, setListen] = useState(null)
@@ -74,6 +75,9 @@ export function ControlsPanel() {
             <div className="ctl-row"><b>Play with</b>
               <Seg value={mode} options={[['desktop', '⌨ Keyboard & mouse'], ['touch', '📱 Touch screen']]} onChange={setControlMode} />
             </div>
+            {canFullscreen() && <div className="ctl-row" style={{ marginTop: '0.4em' }}><b>Fullscreen</b>
+              <Btn color={fs ? 'cream' : 'green'} size="small" onClick={() => { sfx.click(); toggleFullscreen() }}>{fs ? 'Exit fullscreen' : 'Go fullscreen'}</Btn>
+            </div>}
             <small>{mode === 'touch' ? 'A joystick on one side, buttons on the other, and swipe anywhere else to look around. Rotate your phone sideways.' : 'WASD to move and the mouse to look. Every key can be changed below.'}</small>
           </div>
           {mode === 'desktop' ? (

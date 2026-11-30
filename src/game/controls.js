@@ -29,6 +29,29 @@ export function leaveTouchScreen() {
   try { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}) } catch { /* ignore */ }
 }
 
+// Fullscreen on demand (browsers only allow it from a tap/click). iPhone Safari has no fullscreen API for pages: there the button is hidden.
+const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement
+export const canFullscreen = () => { try { const el = document.documentElement; return !!(el.requestFullscreen || el.webkitRequestFullscreen) } catch { return false } }
+export function toggleFullscreen() {
+  try {
+    const el = document.documentElement
+    if (fsEl()) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); try { screen.orientation?.unlock?.() } catch { /* ignore */ } return }
+    const req = el.requestFullscreen || el.webkitRequestFullscreen
+    const r = req.call(el, { navigationUI: 'hide' })
+    const lock = () => { if (getControls() === 'touch') screen.orientation?.lock?.('landscape')?.catch?.(() => {}) }
+    if (r?.then) r.then(lock).catch(() => {}); else lock()
+  } catch { /* not supported here */ }
+}
+export function useFullscreen() {
+  const [on, setOn] = useState(() => { try { return !!fsEl() } catch { return false } })
+  useEffect(() => {
+    const h = () => setOn(!!fsEl())
+    document.addEventListener('fullscreenchange', h); document.addEventListener('webkitfullscreenchange', h)
+    return () => { document.removeEventListener('fullscreenchange', h); document.removeEventListener('webkitfullscreenchange', h) }
+  }, [])
+  return on
+}
+
 export function setControlMode(m) {
   if (m !== 'touch' && m !== 'desktop') return
   if (m === 'touch') enterTouchScreen(); else leaveTouchScreen()

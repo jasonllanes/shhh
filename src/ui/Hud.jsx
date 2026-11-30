@@ -7,7 +7,7 @@ import { Minimap } from './Minimap.jsx'
 import { openFeedback } from './Feedback.jsx'
 import { useNet } from '../net/session.js'
 import { TouchControls } from './TouchControls.jsx'
-import { useControlMode } from '../game/controls.js'
+import { useControlMode, canFullscreen, toggleFullscreen, useFullscreen } from '../game/controls.js'
 import { useBinds, keyOf, promptKey } from '../game/keymap.js'
 
 const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`
@@ -84,6 +84,7 @@ export function Hud() {
   const swap = useStore((s) => s.swap)
   const announce = useStore((s) => s.announce)
   const setSettings = useStore((s) => s.setSettings)
+  const fullscreen = useFullscreen()
   const online = useStore((s) => !!s.match)
   const touch = useControlMode() === 'touch'
   useBinds()
@@ -261,6 +262,7 @@ export function Hud() {
             </div>
             <Btn color="green" size="big" onClick={() => { setPaused(false); requestLock() }}>Resume</Btn>
             <div className="menu-row">
+              {canFullscreen() && <Btn color="purple" size="small" onClick={toggleFullscreen}>{fullscreen ? 'Exit fullscreen' : 'Fullscreen'}</Btn>}
               <Btn color="blue" size="small" onClick={() => setShowControls(true)}>Controls</Btn>
               <Btn color="yellow" size="small" onClick={() => { const s = bus.sim; openFeedback({ shot: bus.capture?.(), context: { map: s?.settings.map, role: s?.human?.kind, view: s?.view, online } }) }}>Feedback</Btn>
               <Btn color="cream" size="small" sound="back" onClick={() => { setPaused(false); if (online) leaveRoom('title'); else go('title') }}>{online ? 'Leave room' : 'Quit to menu'}</Btn>

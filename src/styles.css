@@ -666,3 +666,23 @@ body.touch .hud .prompt { bottom: 8em; }
 .skill.out { opacity: 0.45; }
 body.touch .skills { display: none; }
 .flashed { position: fixed; inset: 0; z-index: 20; pointer-events: none; background: #fff; transition: opacity 0.1s linear; }
+
+/* touch screens held sideways: smaller controls that scale with the screen height, kept clear of notches and rounded corners */
+body.touch .touch-ui { font-size: clamp(7px, 1.85vh, 15px); inset: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); box-sizing: border-box; }
+body.touch .touch-ui .touch-look { inset: 0; }
+body.touch .tbtn { border-width: 0.16em; border-bottom-width: 0.26em; }
+body.touch .tbtn .tl { font-size: 0.66em; }
+body.touch .tbtn.small .tl { display: none; }
+body.touch .tstick { left: -3.8em; top: -3.8em; width: 7.6em; height: 7.6em; }
+body.touch .tstick-knob { width: 3.2em; height: 3.2em; }
+body.touch .hud, body.touch .pause, body.touch .modal-wrap { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+@media (pointer: coarse), (max-height: 520px) {
+  body.touch .hud-right { width: 7em; }
+  body.touch .hud-right .minimap-wrap { width: 6em; height: 6em; }
+  body.touch .hud-left { transform: scale(0.7); }
+  body.touch .corner, body.touch .corner.ingame { right: 8em; }
+  body.touch .hud .prompt { bottom: 6.5em; }
+  body.touch .toasts { bottom: 7em; width: 12em; font-size: 0.8em; }
+  body.touch .pause .box { transform: scale(0.8); transform-origin: center; max-height: 100dvh; }
+}
+html, body { height: 100dvh; }
