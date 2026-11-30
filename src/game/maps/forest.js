@@ -385,9 +385,13 @@ export function buildForestMap({ world, circle, box, doorBox, post, seed }) {
     minLoot: 10,
     policeSpawn: (i, n) => { const a = (i / Math.max(1, n)) * TAU + rnd(); return { x: Math.sin(a) * 7, z: Math.cos(a) * 7 } },
     strollPoint: (r) => {
+      if (r() < 0.45) {                                   // villagers roam the whole forest too, out to the rim, not only along the trails
+        const a = r() * TAU, rad = 30 + r() * 21
+        return { x: Math.cos(a) * rad, z: Math.sin(a) * rad }
+      }
       const t = trails[Math.floor(r() * trails.length)], u = r()
       return { x: t.x1 + (t.x2 - t.x1) * u + (r() - 0.5) * t.w * 0.8, z: t.z1 + (t.z2 - t.z1) * u + (r() - 0.5) * t.w * 0.8 }
     },
-    strollCount: 90,
+    strollCount: 150,
   }
 }

@@ -356,6 +356,19 @@ export class Sim {
     a.working = false
   }
 
+  // a free spot close by with nobody standing on it
+  openSpotNear(a) {
+    for (let i = 0; i < 24; i++) {
+      const ang = Math.random() * 6.283, r = 2.5 + Math.random() * (3 + i * 0.5)
+      const x = a.x + Math.cos(ang) * r, z = a.z + Math.sin(ang) * r
+      if (!isFree(x, z)) continue
+      let crowd = 0
+      for (const o of this.agents) if (o !== a && !o.hidden && Math.hypot(o.x - x, o.z - z) < 1.3) crowd++
+      if (!crowd) return { x, z }
+    }
+    return nearestFreePoint(a.x, a.z)
+  }
+
   // ------------------------------------------------------- movement -------
   setPath(a, x, z, finalNoClip = false, reach = 0.2) {
     a.path = findPath(a.x, a.z, x, z)
@@ -1646,6 +1659,25 @@ export class Sim {
       else this.policeBotThink(a, dt)
     }
 
+    // ---- jam watchdog: a bot that wants to walk but hasn't got anywhere for a few seconds is stuck in a crowd (or in scenery)
+    if (live) for (const a of this.agents) {
+      if (a.human || a.remote || a.hidden || !a.alive || a.caught) continue
+      if (a.passT > 0) a.passT -= dt
+      const w = a.wd || (a.wd = { t: 0, x: a.x, z: a.z, fail: 0 })
+      w.t += dt
+      if (w.t < 3.5) continue
+      const moved = Math.hypot(a.x - w.x, a.z - w.z), wants = a.path && a.path.length > 0 && !a.working && !a.sitting && !a.stealing && !a.noClip
+      if (wants && moved < 0.5) {
+        w.fail++
+        if (w.fail === 1) { a.passT = 3.5; a.stuck = 0 }                 // first: walk through everyone for a few seconds
+        else {                                                            // still stuck: step out to open ground away from the crowd and pick a new errand
+          const p = this.openSpotNear(a)
+          a.x = p.x; a.z = p.z; a.path = []; a.speed = 0; a.aborted = true; a.passT = 1; w.fail = 0
+        }
+      } else w.fail = 0
+      w.t = 0; w.x = a.x; w.z = a.z
+    }
+
     // ---- separation: only walkers push each other; people standing at a chore are never shoved
     const n = this.agents.length
     for (let i = 0; i < n; i++) {
@@ -1653,9 +1685,16 @@ export class Sim {
       const am = a.speed > 0.2 || a.human
       for (let j = i + 1; j < n; j++) {
         const b = this.agents[j]; if (b.hidden || b.noClip) continue
+        if (a.passT > 0 || b.passT > 0) continue                       // (jammed in a crowd: ghost through the others for a moment)
         const bm = b.speed > 0.2 || b.human
-        if (!am && !bm) continue
         const dx = b.x - a.x, dz = b.z - a.z, d2 = dx * dx + dz * dz
+        if (!am && !bm) {                                              // two villagers standing on the very same spot: ease them apart
+          if (d2 < 0.12 && !a.working && !b.working && !a.sitting && !b.sitting && !a.human && !b.human && !a.remote && !b.remote && !a.stealing && !b.stealing) {
+            const d = Math.sqrt(Math.max(d2, 1e-4)), ux = d2 > 1e-6 ? dx / d : Math.cos(i + j), uz = d2 > 1e-6 ? dz / d : Math.sin(i + j)
+            a.x -= ux * 0.02; a.z -= uz * 0.02; b.x += ux * 0.02; b.z += uz * 0.02
+          }
+          continue
+        }
         if (d2 > 0.45 || d2 < 1e-6) continue
         const d = Math.sqrt(d2), push = 0.68 - d
         const wa = am && !a.remote ? 1 : 0, wb = bm && !b.remote ? 1 : 0, sum = wa + wb
