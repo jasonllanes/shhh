@@ -709,3 +709,25 @@ body.touch .corner, body.touch .corner.ingame { top: 0.4em; right: 3.4em; }
 .le-step { width: 1.9em; height: 1.9em; border-radius: 50%; border: 0.12em solid var(--ink); border-bottom-width: 0.2em; background: #fff3df; color: var(--ink); font: inherit; font-weight: 700; font-size: 1em; line-height: 1; padding: 0; cursor: pointer; }
 .le-step:disabled { opacity: 0.4; }
 .le-size small { min-width: 2.6em; }
+
+/* Walk / Run switch */
+.tswitch { position: absolute; left: -4.3em; top: -1.7em; width: 8.6em; height: 3.4em; border-radius: 3em; border: 0.16em solid var(--ink); border-bottom-width: 0.26em; background: rgba(255, 243, 223, 0.78); color: var(--ink); font: inherit; font-weight: 700; padding: 0; display: grid; grid-template-columns: 1fr 1fr; align-items: center; text-align: center; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; outline: none; box-shadow: 0 0.2em 0.5em rgba(40, 20, 50, 0.4); }
+.tswitch span { position: relative; z-index: 1; font-size: 0.8em; line-height: 1; opacity: 0.55; white-space: nowrap; }
+.tswitch span.sel { opacity: 1; }
+.tknob { position: absolute; top: 0.25em; bottom: 0.25em; left: 0.25em; width: calc(50% - 0.25em); border-radius: 3em; background: rgba(195, 226, 74, 0.95); border: 0.12em solid var(--ink); transition: transform 0.18s ease, background 0.18s; }
+.tswitch.on .tknob { transform: translateX(100%); background: rgba(247, 185, 74, 0.98); }
+
+/* phones held sideways: every screen has to fit, with its buttons reachable. dvh = the height with the browser bars taken off */
+@media (max-height: 560px), (orientation: landscape) and (pointer: coarse) {
+  .lobby-wrap { padding: 0.2em 1vw; align-items: center; }
+  .lobby, .help { max-height: calc(100dvh - 0.6em); display: flex; flex-direction: column; width: min(62em, 98vw); }
+  .help { width: min(52em, 96vw); }
+  .lobby .title-bar, .help .title-bar { position: static; flex: none; margin: 0 0 0.1em; }
+  .lobby .title-bar .ribbon, .help .title-bar .ribbon { font-size: 1em; padding-top: 0; padding-bottom: 0.3em; min-width: 6em; }
+  .lobby .inner, .help .inner { grid-template-columns: 1fr 1.25fr; flex: 1 1 auto; min-height: 0; max-height: none; overflow: auto; -webkit-overflow-scrolling: touch; }
+  .help .inner { grid-template-columns: 1fr 1fr; }
+  .lobby .foot { flex: none; margin-top: 0.2em; }
+  .lobby .foot .btn.big { font-size: 1.3em; }
+  .lobby .host-chip { display: none; }
+  .modal-wrap { padding: 0.3em 0; }
+}

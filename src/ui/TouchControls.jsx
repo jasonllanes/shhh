@@ -56,7 +56,7 @@ function Stick({ c, p, s, editing, onSel, picked }) {
     setKnob({ x: dx / s, y: dy / s })
     const m = Math.hypot(dx, dy) / R
     if (m < 0.14) { input.sx = input.sy = 0; input.stickRun = false; return }
-    input.sx = dx / R; input.sy = dy / R; input.stickRun = m > 0.96
+    input.sx = dx / R; input.sy = dy / R          // (walking or running is the Walk/Run switch's job, not how far the stick is pushed)
   }
   const end = () => { id.current = null; setKnob({ x: 0, y: 0 }); input.sx = input.sy = 0; input.stickRun = false }
   useEffect(() => () => { input.sx = input.sy = 0; input.stickRun = false }, [])
@@ -86,11 +86,19 @@ function Button({ c, p, s, editing, on, badge, onSel, picked }) {
   useEffect(() => () => { if (act.length > 1) act[1]() }, [])           // (a button that disappears lets go of its key)
   return (
     <div className="tpos" style={spot(p, s)}>
-      <button type="button" className={`tbtn ${c.size || ''} ${c.skill ? 'skillb' : ''} ${c.skill && badge === 0 ? 'spent' : ''} ${down || on || latched ? 'down' : ''} ${editing ? 'editing' : ''} ${picked ? 'picked' : ''}`} {...h} onContextMenu={(e) => e.preventDefault()} aria-label={c.hint || c.label}>
-        <span className="ti">{c.toggle ? (latched ? '💨' : '🚶') : c.icon}</span>
-        <span className="tl">{c.toggle ? (latched ? 'Run' : 'Walk') : c.label}</span>
+      {c.toggle ? (
+        <button type="button" className={`tswitch ${latched ? 'on' : ''} ${editing ? 'editing' : ''} ${picked ? 'picked' : ''}`} {...h} onContextMenu={(e) => e.preventDefault()} aria-label={c.hint || c.label} aria-pressed={latched}>
+          <i className="tknob" />
+          <span className={latched ? '' : 'sel'}>🚶 Walk</span>
+          <span className={latched ? 'sel' : ''}>💨 Run</span>
+        </button>
+      ) : (
+      <button type="button" className={`tbtn ${c.size || ''} ${c.skill ? 'skillb' : ''} ${c.skill && badge === 0 ? 'spent' : ''} ${down || on ? 'down' : ''} ${editing ? 'editing' : ''} ${picked ? 'picked' : ''}`} {...h} onContextMenu={(e) => e.preventDefault()} aria-label={c.hint || c.label}>
+        <span className="ti">{c.icon}</span>
+        <span className="tl">{c.label}</span>
         {badge != null && <span className="tbadge">×{badge}</span>}
       </button>
+      )}
     </div>
   )
 }
