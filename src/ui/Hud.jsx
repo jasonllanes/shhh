@@ -19,7 +19,7 @@ const ROLE = {
 
 const SANITY_ROLE = {
   thief: { name: 'Ghost', icon: 'key', card: 'card_pink', goal: 'The citizen is busy with tasks. Haunt every finished one (hold E) so they have to go back and redo it — and when the citizen’s sanity is full it is ghost time: strike!' },
-  police: { name: 'Citizen', icon: 'armor', card: 'card_blue', goal: 'Finish every task before time runs out. The ghosts (glowing red) spoil finished tasks — and when your sanity is full it is ghost time and they can kill you. Keep away from them!' },
+  police: { name: 'Citizen', icon: 'armor', card: 'card_blue', goal: 'Finish every task before time runs out. The ghosts (glowing red) spoil finished tasks — and when your sanity is full it is ghost time and they can kill you. Keep away from them! Flashbang (T) blinds the ghosts, and X switches your look.' },
 }
 const KILLER_ROLE = { name: 'Player', icon: 'sword', card: 'card_pink', goal: 'Everybody races to steal — and everybody is hunting everybody. Shoot a rival to eliminate them, but shoot a villager and you are slowed down!' }
 const roleInfo = (hud) => (hud.mode === 'killer' ? KILLER_ROLE : hud.mode === 'sanity' ? SANITY_ROLE[hud.role] : ROLE[hud.role])
@@ -30,7 +30,7 @@ const guideRows = (thief, view, hud, aimMode) => {
     [`${k('forward')}${k('left')}${k('back')}${k('right')}`, 'Move'], [k('run'), 'Run'], ['Esc', 'Pause'], ['Alt', 'Free mouse'],
     ...(hud.mode === 'killer' ? [[`Click / ${k('fire')}`, 'Stab (get close)']] : hud.canKill ? [['R-click', aimMode === 'hold' ? 'Hold to aim' : 'Aim (tap)'], ['Click', 'Shoot']] : []),
     ...(hud.mode === 'sanity' ? [[thief ? `Hold ${k('use')}` : k('use'), thief ? 'Spoil a finished task' : 'Do a task']] : thief ? [[`Hold ${k('use')}`, 'Steal']] : []),
-    [k('use'), 'Open doors'], ...(thief ? [[k('talk'), 'Talk to a villager']] : []), [k('sit'), 'Sit down'], [k('carry'), 'Carry a basket / broom'], ...(thief ? [...(hud.mode === 'killer' ? [] : [[k('flash'), 'Flashbang']]), [k('swap'), 'Switch look']] : []),
+    [k('use'), 'Open doors'], ...(thief ? [[k('talk'), 'Talk to a villager']] : []), [k('sit'), 'Sit down'], [k('carry'), 'Carry a basket / broom'], ...(hud.skills ? [...(hud.skills.flashOn ? [[k('flash'), 'Flashbang']] : []), [k('swap'), 'Switch look']] : []),
     ...(view === 'tps' && !hud.camLock ? [['Wheel', 'Camera zoom']] : []), [k('view'), view === 'fps' ? '3rd person' : '1st person'],
   ]
 }

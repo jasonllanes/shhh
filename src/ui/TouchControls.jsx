@@ -111,6 +111,8 @@ function LookPad() {
 function wanted(c, hud) {
   if (c.who === 'police' && !(hud.canKill && !(c.id === 'aim' && hud.mode === 'killer'))) return false
   if (c.who === 'thief' && hud.role !== 'thief') return false
+  if (c.who === 'skill' && !hud.skills) return false
+  if (c.id === 'flash' && hud.skills && !hud.skills.flashOn) return false
   return true
 }
 

@@ -239,7 +239,8 @@ export class Sim {
       const thiefNames = shuffle(THIEF_NAMES)
       for (let i = 0; i < nPolice; i++) {
         const sp = world.cfg.policeSpawn(i, nPolice)
-        const a = this.makeAgent('police', this.pol[i % this.pol.length], sp.x, sp.z, rng)
+        const a = this.makeAgent('police', this.mode === 'sanity' ? pk(this.civ) : this.pol[i % this.pol.length], sp.x, sp.z, rng)     // (Sanity Mode: the citizen is an ordinary villager)
+        if (this.skillKind() === 'police') { a.flash = s.flash ?? 2; a.swap = s.swap ?? 1 }
         a.name = policeNames[i % policeNames.length]; police.push(a)
       }
       for (let i = 0; i < nThieves; i++) {
@@ -247,7 +248,7 @@ export class Sim {
         const p = pk(posts.filter((q) => q.kind !== 'visit' && Math.hypot(q.x - ctr.x, q.z - ctr.z) > 14))
         const a = this.makeAgent('thief', pk(this.civ), p.x + rr(-1, 1), p.z + rr(-1, 1), rng)
         a.name = thiefNames[i % thiefNames.length]; thieves.push(a)
-        a.flash = killer ? 0 : (s.flash ?? 2); a.swap = s.swap ?? 1               // thief skills: flashbangs and look swaps left
+        if (this.skillKind() === 'thief') { a.flash = killer ? 0 : (s.flash ?? 2); a.swap = s.swap ?? 1 }               // thief skills: flashbangs and look swaps left
       }
       if (this.match) this.netSeat(police, thieves)
       else this.human = humanRole === 'police' ? police[0] : thieves[0]
@@ -555,6 +556,12 @@ export class Sim {
 
   thiefBotThink(a, dt) {
     const tb = a.tb
+    if (a.blindT > 0) {                                   // flashbanged (Sanity Mode: by the citizen): stops and rubs their eyes
+      if (tb.mode === 'approach' || tb.mode === 'steal') this.abortThief(a, 1)
+      a.speed = 0; a.path = []; a.actor.target.head = 0.6; a.wasBlind = true
+      return
+    }
+    if (a.wasBlind) { a.wasBlind = false; a.actor.target.head = 0 }
     if (this.mode === 'sanity' && this.ghostT > 0 && this.ghostHunt(a, dt)) return
     switch (tb.mode) {
       case 'blend':
@@ -1141,7 +1148,7 @@ export class Sim {
       else if (a.seatGo) this.cancelSeat(a)
       else if (!a.stealing) { if (this.seatTarget) this.startSit(a, this.seatTarget); else if (ml === 0) { a.sitting = true; a.actor.seatH = 0.3 } }
     }
-    if (a.kind === 'thief') {                               // thief skills
+    if (a.kind === this.skillKind()) {                      // thief skills (Sanity Mode: the citizen's)
       if (consume('KeyT') && !a.stealing) this.useFlash(a)
       if (consume('KeyX') && !a.stealing) this.useSwap(a)
     }
@@ -1635,7 +1642,8 @@ export class Sim {
     if (this.hudT <= 0) { this.hudT = 0.1; this.cb.hud?.(this.hudState()) }
   }
 
-  // ---- thief skills --------------------------------------------------------
+  // ---- skills (the thieves'; in Sanity Mode the citizen's) ---------------------------------
+  skillKind() { return this.mode === 'sanity' ? 'police' : 'thief' }
   // Flashbang: every officer within range with a clear line to the thief goes blind for a few seconds. Everybody runs this from the same event.
   useFlash(a) {
     if (!a.human || this.mode === 'killer' || this.status !== 'playing') return
@@ -1648,15 +1656,18 @@ export class Sim {
     this.fx.burst(a.x, 1.4, a.z, '#ffffff', 26, 5, 1.6); this.fx.ring(a.x, a.z, '#ffffff', 9, 0.8)
     sfx.flash()
     let hit = 0
-    for (const p of this.livePolice()) {
+    const sanity = this.mode === 'sanity'                       // (Sanity Mode: the citizen blinds the ghosts)
+    const targets = sanity ? this.agents.filter((x) => x.kind === 'thief' && x.alive && !x.caught) : this.livePolice()
+    const foe = sanity ? 'ghosts' : 'police', foes = sanity ? 'ghost' : 'officer'
+    for (const p of targets) {
       if (p.hidden || dist(p, a) > FLASH_RANGE || segmentBlocked(a.x, a.z, p.x, p.z)) continue
       p.blindT = FLASH_TIME; hit++
       if (p.pb?.mode === 'aim') { p.pb.mode = 'choose'; p.actor.target.aim = 0; p.actor.hold('gun', null) }
     }
     const me = this.me || this.human
     const who = a.human || a === this.me ? 'You' : a.name
-    if (me?.kind === 'police') { if (me.blindT > 0) this.announce('Flashbang!', 'You are blinded for a few seconds', 'bad', 'warningCircle'); else if (dist(me, a) < 40) this.announce('Flashbang!', `${who} blinded the police`, 'bad', 'warningCircle') }
-    else if (me === a) this.announce('Flashbang!', hit ? `${hit} ${hit === 1 ? 'officer' : 'officers'} blinded — run!` : 'No officer was close enough', hit ? 'good' : 'bad', 'warningCircle')
+    if (me && me !== a && me.kind !== a.kind) { if (me.blindT > 0) this.announce('Flashbang!', 'You are blinded for a few seconds', 'bad', 'warningCircle'); else if (dist(me, a) < 40) this.announce('Flashbang!', `${who} blinded the ${foe}`, 'bad', 'warningCircle') }
+    else if (me === a) this.announce('Flashbang!', hit ? `${hit} ${hit === 1 ? foes : foes + 's'} blinded — ${sanity ? 'get to the tasks' : 'run'}!` : `No ${foes} was close enough`, hit ? 'good' : 'bad', 'warningCircle')
   }
 
   // Switch look: the thief takes the appearance of another villager (the police lose track of them)
@@ -1947,7 +1958,7 @@ export class Sim {
     if (vm) {
       if (vm.group.parent !== camera) camera.add(vm.group)
       const h = this.human
-      vm.update(dt, { speed: h.speed, ads: this.zoom, visible: this.view === 'fps' && this.status === 'playing' && h.alive && !this.paused && !h.emoting && !h.sitting })
+      vm.update(dt, { speed: h.speed, ads: this.zoom, visible: this.view === 'fps' && this.status === 'playing' && h.alive && !this.paused && !h.emoting && !h.sitting && this.canKill(h) })
     }
     const hd = this.hands
     if (hd) {
@@ -2056,8 +2067,8 @@ export class Sim {
       prompt: this.prompt,
       stealP: h?.kind === 'thief' ? h.stealP : 0,
       heat: this.heat,
-      blind: h?.kind === 'police' ? Math.max(0, h.blindT || 0) : 0,
-      skills: (this.me || h)?.kind === 'thief' ? { flash: (this.me || h).flash || 0, swap: (this.me || h).swap || 0, flashOn: this.mode !== 'killer' } : null,
+      blind: Math.max(0, (this.me || h)?.blindT || 0),
+      skills: (this.me || h)?.kind === this.skillKind() ? { flash: (this.me || h).flash || 0, swap: (this.me || h).swap || 0, flashOn: this.mode !== 'killer' } : null,
       zoom: this.zoom,
       camLock: (world.cfg.cam.distRange || [0, 1])[0] === (world.cfg.cam.distRange || [0, 1])[1],       // a fixed-angle map: no camera zoom
       view: this.view,

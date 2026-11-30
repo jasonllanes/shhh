@@ -211,8 +211,8 @@ export function RoomLobby() {
               <Setting icon="timer" name="Round time" desc="Police win at time-out"><Stepper locked={lock} value={s.minutes} min={3} max={12} onChange={(v) => set({ minutes: v })} suffix="m" /></Setting>
               <Setting icon="warningCircle" name="Theft alerts" desc="Police get a ping on thefts"><Toggle disabled={lock} value={s.alerts} onChange={(v) => set({ alerts: v })} /></Setting>
               <Setting icon="sword" name="Caught red-handed" desc="Seen stealing = game over"><Toggle disabled={lock} value={s.instant} onChange={(v) => set({ instant: v })} /></Setting>
-              {!killer && <Setting icon="energy" name="Flashbangs" desc="Per thief: blinds the police for a few seconds"><Stepper locked={lock} value={s.flash} min={0} max={5} onChange={(v) => set({ flash: v })} /></Setting>}
-              <Setting icon="mail" name="Look swaps" desc="Per thief: switch to another villager's look"><Stepper locked={lock} value={s.swap} min={0} max={5} onChange={(v) => set({ swap: v })} /></Setting>
+              {!killer && <Setting icon="energy" name="Flashbangs" desc={s.mode === 'sanity' ? 'Per citizen: blinds the ghosts for a few seconds' : 'Per thief: blinds the police for a few seconds'}><Stepper locked={lock} value={s.flash} min={0} max={5} onChange={(v) => set({ flash: v })} /></Setting>}
+              <Setting icon="mail" name="Look swaps" desc={s.mode === 'sanity' ? "Per citizen: switch to another villager's look" : "Per thief: switch to another villager's look"}><Stepper locked={lock} value={s.swap} min={0} max={5} onChange={(v) => set({ swap: v })} /></Setting>
             </div>
           </div>
           {msg && <div className="paper mp-error" role="alert">{msg}</div>}
