@@ -736,3 +736,13 @@ body.touch .corner, body.touch .corner.ingame { top: 0.4em; right: 3.4em; }
 body.touch .hud .prompt .pill { display: none; }
 .tprompt { position: absolute; left: 50%; bottom: 8.6em; transform: translateX(-50%); pointer-events: auto; touch-action: none; border: 0.16em solid var(--ink); border-bottom-width: 0.26em; border-radius: 2em; background: var(--cream); color: var(--ink); font: inherit; font-weight: 700; font-size: 1.05em; padding: 0.3em 1.2em; box-shadow: 0 0.2em 0.5em rgba(40, 20, 50, 0.4); user-select: none; -webkit-user-select: none; white-space: nowrap; }
 .tprompt.down { transform: translateX(-50%) scale(0.93); background: rgba(247, 185, 74, 0.95); }
+
+/* slow-motion ending after a wrong shot */
+.cine { position: fixed; inset: 0; z-index: 8; pointer-events: none; }
+.cine-bar { position: absolute; left: 0; right: 0; height: 12%; background: #000; animation: cine-in 0.5s ease-out both; }
+.cine-bar.top { top: 0; } .cine-bar.bot { bottom: 0; }
+.cine-cap { position: absolute; left: 0; right: 0; bottom: 3%; text-align: center; color: #fff; font-weight: 700; font-size: 1.5em; text-shadow: 0 0.1em 0.3em #000; }
+.cine-cap b { color: #ff7a90; }
+.cine-sub { font-size: 0.8em; color: #ffd9a8; margin-top: 0.1em; }
+@keyframes cine-in { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+.cine-bar.top { transform-origin: top; } .cine-bar.bot { transform-origin: bottom; }

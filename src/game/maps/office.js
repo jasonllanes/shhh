@@ -439,6 +439,11 @@ export function buildOfficeMap({ world, box, doorBox, post, seed }) {
     minLoot: 9,
     interiorLight: true,
     policeSpawn: (i, n) => { const a = (i / Math.max(1, n)) * 6.28 + rnd(); return { x: Math.sin(a) * 5.5, z: 0.2 + Math.cos(a) * 1.0 } },
+    // the two ends of the middle hall: villagers leave by the west door and come in by the east one
+    gates: [
+      { role: 'exit', x: X0 + 0.3, z: 0.2, px: X0 + 2.2, pz: 0.2, yaw: Math.PI / 2 },
+      { role: 'entry', x: X1 - 0.3, z: 0.2, px: X1 - 2.2, pz: 0.2, yaw: -Math.PI / 2 },
+    ],
     strollPoint: (r) => ({ x: (r() * 2 - 1) * (X1 - 2), z: (r() * 2 - 1) * (Z1 - 2) }),
     strollCount: 100,
   }

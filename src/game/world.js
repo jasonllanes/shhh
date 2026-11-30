@@ -17,7 +17,7 @@ export const world = {}
 export function loadMap(id, seed = 1, custom = null) {
   for (let attempt = 0; attempt < 12; attempt++) {
     for (const k of Object.keys(world)) delete world[k]
-    Object.assign(world, { id, colliders: [], posts: [], lootSpots: [], zones: [], doors: [] })
+    Object.assign(world, { id, colliders: [], posts: [], lootSpots: [], zones: [], doors: [], gates: [] })
     const ctx = {
       world,
       circle: (x, z, r, low = false) => world.colliders.push({ type: 'circle', x, z, r, low }),
@@ -46,6 +46,7 @@ export function loadMap(id, seed = 1, custom = null) {
     if (world.cfg.minLoot && (world.lootSpots.length < world.cfg.minLoot || world.posts.length < 28)) continue
     world.posts.forEach((p, i) => { p.id = i })
     addStrolls(world.cfg.strollCount ?? 80)
+    addGates()
     return world
   }
   throw new Error('could not generate a valid map')
@@ -227,6 +228,36 @@ function addStrolls(count) {
     world.posts.push({ id: world.posts.length, kind: 'stroll', x: p.x, z: p.z, yaw: r() * 6.28, zone: zoneAt(p.x, p.z), dur: [0.4, 3] })
     n++
   }
+}
+
+// Where villagers can leave the map and where new ones turn up: portals (forest, dungeon) or doors (office, from cfg.gates).
+// kind: 'portal' | 'door'; role: 'exit' | 'entry'; (x, z) is where it stands, (px, pz) the open ground in front of it that a villager walks to / appears at.
+function addGates() {
+  world.gates = []
+  const clear = (x, z, r) => { for (let k = 0; k < 8; k++) if (!isFree(x + Math.cos(k * 0.785) * r, z + Math.sin(k * 0.785) * r)) return false; return isFree(x, z) }
+  if (world.cfg.gates) {
+    for (const g of world.cfg.gates) {
+      const [i, j] = nearestFree(g.px ?? g.x, g.pz ?? g.z)
+      world.gates.push({ kind: 'door', ...g, px: cellC(i), pz: cellC(j) })
+    }
+    return
+  }
+  const r = mulberry32(4242)
+  const c = world.cfg.center, pairs = world.id === 'forest' ? 2 : 1
+  const pool = world.posts.filter((p) => p.kind !== 'visit' && clear(p.x, p.z, 1.3)).map((p) => ({ x: p.x, z: p.z, d: Math.hypot(p.x - c.x, p.z - c.z) }))
+  pool.sort((a, b) => b.d - a.d)
+  const far = pool.slice(0, Math.max(6, Math.floor(pool.length * 0.3)))
+  const picked = []
+  const take = (role) => {
+    const opts = far.filter((q) => picked.every((o) => Math.hypot(o.x - q.x, o.z - q.z) > 22))
+    const q = (opts.length ? opts : far)[Math.floor(r() * (opts.length ? opts.length : far.length))]
+    if (!q) return
+    picked.push(q)
+    const yaw = Math.atan2(c.x - q.x, c.z - q.z)                      // portals face the middle of the map
+    world.gates.push({ kind: 'portal', role, x: q.x, z: q.z, px: q.x + Math.sin(yaw) * 1.6, pz: q.z + Math.cos(yaw) * 1.6, yaw })
+  }
+  for (let i = 0; i < pairs; i++) { take('exit'); take('entry') }
+  for (const g of world.gates) if (!isFree(g.px, g.pz)) { g.px = g.x; g.pz = g.z }
 }
 
 // flood fill of the walkable grid from a point, to validate generated maps

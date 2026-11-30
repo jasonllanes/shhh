@@ -241,8 +241,18 @@ export class Sim {
         a.name = policeNames[i % policeNames.length]; police.push(a)
       }
       for (let i = 0; i < nThieves; i++) {
+        // anywhere on the map (not on top of the officers' start), and not always out at the rim: any chore spot or open ground, drawn from `rng`
         const ctr = world.cfg.center
-        const p = pk(posts.filter((q) => q.kind !== 'visit' && Math.hypot(q.x - ctr.x, q.z - ctr.z) > 14))
+        const far = posts.filter((q) => q.kind !== 'visit' && Math.hypot(q.x - ctr.x, q.z - ctr.z) > 9 && !thieves.some((o) => Math.hypot(q.x - o.x, q.z - o.z) < 8))
+        let p = null
+        if (rng() < 0.5) {                                                    // half the time: a random patch of open ground anywhere on the map
+          const half = (world.cfg.navHalf || 40) - 6
+          for (let k = 0; k < 40 && !p; k++) {
+            const x = ctr.x + (rng() * 2 - 1) * half, z = ctr.z + (rng() * 2 - 1) * half
+            if (isFree(x, z) && Math.hypot(x - ctr.x, z - ctr.z) > 9 && !thieves.some((o) => Math.hypot(x - o.x, z - o.z) < 8)) p = { x, z }
+          }
+        }
+        if (!p) p = pk(far.length ? far : posts.filter((q) => q.kind !== 'visit'))
         const a = this.makeAgent('thief', pk(this.civ), p.x + rr(-1, 1), p.z + rr(-1, 1), rng)
         a.name = thiefNames[i % thiefNames.length]; thieves.push(a)
         a.flash = killer ? 0 : (s.flash ?? 2); a.swap = s.swap ?? 1               // thief skills: flashbangs and look swaps left
@@ -267,6 +277,7 @@ export class Sim {
       a.name = 'Villager'
       a.st = 'choose'; a.t = Math.random() * 3
     }
+    this.buildGates()
     // ensure nobody spawns inside scenery
     for (const a of this.agents) { resolve(a); a.actor.root.position.set(a.x, 0, a.z) }
     this.updateMarkers(0)
@@ -480,8 +491,21 @@ export class Sim {
     switch (a.st) {
       case 'choose':
         if (a.taskLoot) this.endNpcTask(a)
+        if (this.npcLeaveStart(a)) break
         if (this.npcTaskStart(a)) break
         if (a.kind === 'npc' && Math.random() < 0.14 && this.tryPair(a)) break; this.pickPost(a); break
+      case 'exitgo': {
+        const g = a.gate
+        if (!g) { a.st = 'choose'; break }
+        const arrived = this.follow(a, dt, a.walkSpeed)
+        if (a.aborted) { a.aborted = false; a.gate = null; a.st = 'choose'; break }
+        if (arrived || Math.hypot(g.px - a.x, g.pz - a.z) < 1.0) this.npcLeave(a, g)
+        break
+      }
+      case 'away':
+        a.speed = 0; a.t -= dt
+        if (a.t <= 0) this.npcEnter(a)
+        break
       case 'taskgo': {
         const l = a.taskLoot
         if (!l || l.taken) { a.st = 'choose'; break }
@@ -554,6 +578,65 @@ export class Sim {
         break
       default: a.st = 'choose'
     }
+  }
+
+  // ---- portals and doors: some villagers leave the map for a while and later turn up again at an entrance --------------------------
+  buildGates() {
+    this.gates = []
+    this.gateGroup = new THREE.Group(); this.root.add(this.gateGroup)
+    for (const g of world.gates || []) {
+      const exit = g.role === 'exit'
+      const col = exit ? '#ff9a3d' : '#4de1ff'
+      const grp = new THREE.Group()
+      grp.position.set(g.x, groundHeight(g.x, g.z), g.z); grp.rotation.y = g.yaw || 0
+      let spin = null, disc = null
+      if (g.kind === 'door') {
+        const wood = '#6b4326'
+        for (const sx of [-1.15, 1.15]) { const post = mesh(new THREE.BoxGeometry(0.22, 3.0, 0.3), wood); post.position.set(sx, 1.5, 0); grp.add(post) }
+        const top = mesh(new THREE.BoxGeometry(2.5, 0.25, 0.3), wood); top.position.set(0, 3.0, 0); grp.add(top)
+        disc = mesh(new THREE.BoxGeometry(2.1, 2.85, 0.12), exit ? '#3e6b4a' : '#3d5a80', { mat: { emissive: col, emissiveIntensity: 0.25 } }); disc.position.set(0, 1.45, 0); grp.add(disc)
+        const sign = mesh(new THREE.BoxGeometry(1.1, 0.28, 0.1), col, { mat: { emissive: col, emissiveIntensity: 1.1 }, cast: false }); sign.position.set(0, 3.38, 0.05); grp.add(sign)
+      } else {
+        spin = mesh(new THREE.TorusGeometry(1.35, 0.15, 10, 36), col, { mat: { emissive: col, emissiveIntensity: 1.2 }, cast: false, receive: false }); spin.position.y = 1.65; grp.add(spin)
+        disc = mesh(new THREE.CircleGeometry(1.25, 28), col, { mat: { emissive: col, emissiveIntensity: 0.9, transparent: true, opacity: 0.45, side: THREE.DoubleSide }, cast: false, receive: false }); disc.position.y = 1.65; grp.add(disc)
+        const base = mesh(new THREE.CylinderGeometry(1.5, 1.7, 0.18, 20), '#5b5568'); base.position.y = 0.09; grp.add(base)
+      }
+      this.gateGroup.add(grp)
+      this.gates.push({ ...g, grp, spin, disc, ph: Math.random() * 6 })
+    }
+  }
+  updateGates(dt) {
+    for (const g of this.gates || []) {
+      g.ph += dt
+      if (g.spin) { g.spin.rotation.z += dt * 1.4; g.disc.material.opacity = 0.38 + Math.sin(g.ph * 3) * 0.12 }
+      else if (g.disc?.material) g.disc.material.emissiveIntensity = 0.25 + Math.sin(g.ph * 2.2) * 0.1
+    }
+  }
+  gatePuff(g) { this.fx.burst(g.px, 1.2, g.pz, g.role === 'exit' ? '#ffb86b' : '#8defff', 12, 2.4, 1.0); this.fx.ring(g.px, g.pz, g.role === 'exit' ? '#ffb86b' : '#8defff', 3, 0.7) }
+  npcLeaveStart(a) {
+    if (a.kind !== 'npc' || !this.gates?.length || (this.net && !this.isAuth) || !(this.status === 'playing' || this.demo)) return false
+    if ((a.id * 13) % 10 >= 3 || (a.leaveCd || 0) > this.time || Math.random() > 0.12) return false          // (about a third of the villagers ever use an exit)
+    const away = this.agents.filter((o) => o.kind === 'npc' && o.st === 'away').length
+    if (away >= Math.max(2, Math.floor(this.agents.filter((o) => o.kind === 'npc').length * 0.15))) return false
+    const exits = this.gates.filter((g) => g.role === 'exit')
+    if (!exits.length) return false
+    const g = pick(exits)
+    this.setPath(a, g.px, g.pz, false, 0.8)
+    a.gate = g; a.st = 'exitgo'; a.leaveCd = this.time + rand(45, 90)
+    return true
+  }
+  npcLeave(a, g) {
+    this.gatePuff(g)
+    this.clearPose(a); this.releasePost(a)
+    a.hidden = true; a.actor.root.visible = false; a.path = []; a.speed = 0; a.gate = null
+    a.st = 'away'; a.t = rand(12, 32)
+  }
+  npcEnter(a) {
+    const ins = this.gates.filter((g) => g.role === 'entry')
+    const g = ins.length ? pick(ins) : null
+    if (g) { a.x = g.px + rand(-0.4, 0.4); a.z = g.pz + rand(-0.4, 0.4); a.yaw = Math.atan2(world.cfg.center.x - a.x, world.cfg.center.z - a.z); this.gatePuff(g) }
+    a.hidden = false; a.actor.root.visible = true; a.path = []; a.speed = 0
+    a.st = 'choose'
   }
 
   // ---- villagers doing the same "task" a thief does -----------------------------------------------------------
@@ -818,8 +901,83 @@ export class Sim {
   }
 
   // ------------------------------------------------------------- rules ----
+  // the shot that costs the last officer the round gets a slow-motion ending (offline only)
+  wantsCine(shooter, target) {
+    return !this.demo && !this.net && !this.cine && this.status === 'playing' && this.mode === 'steal' && target.kind === 'npc' && shooter.kind === 'police' && shooter.alive && this.livePolice().length === 1
+  }
+
+  beginCine(shooter, target) {
+    const gy = (o, y) => groundHeight(o.x, o.z) + y
+    const from = new THREE.Vector3(shooter.x + Math.sin(shooter.yaw) * 0.7, gy(shooter, 1.3), shooter.z + Math.cos(shooter.yaw) * 0.7)
+    const to = new THREE.Vector3(target.x, gy(target, 1.1), target.z)
+    const bullet = new THREE.Group()
+    bullet.add(mesh(new THREE.SphereGeometry(0.09, 10, 8), '#fff3b0', { mat: { emissive: '#ffd23f', emissiveIntensity: 1.6 }, cast: false, receive: false }))
+    const tail = mesh(new THREE.BoxGeometry(0.05, 0.05, 1.1), '#ffb347', { mat: { emissive: '#ff8a1f', emissiveIntensity: 1.2, transparent: true, opacity: 0.75 }, cast: false, receive: false }); tail.position.z = -0.6; bullet.add(tail)
+    bullet.position.copy(from); bullet.lookAt(to); this.root.add(bullet)
+    // a beam of light over the officer who made the mistake
+    const beam = mesh(new THREE.CylinderGeometry(0.45, 0.45, 9, 16, 1, true), '#ff4d6d', { mat: { emissive: '#ff2d55', emissiveIntensity: 1.2, transparent: true, opacity: 0.38, side: THREE.DoubleSide }, cast: false, receive: false })
+    beam.position.set(shooter.x, groundHeight(shooter.x, shooter.z) + 4.5, shooter.z); this.root.add(beam)
+    for (const l of this.fx.lines) { l.life = 0; l.m.visible = false }
+    for (const q of this.fx.arrows) { q.life = 0; q.m.visible = false }
+    this.cine = { t: 0, shooter, target, from, to, bullet, beam, phase: 'fly', fly: 2.6, impact: 1.8, scale: 0.12, camPos: this.camera ? this.camera.position.clone() : from.clone().add(new THREE.Vector3(0, 3, 4)), camLook: from.clone(), name: shooter.human ? 'You' : shooter.name }
+    this.fx.ring(shooter.x, shooter.z, '#ff4d6d', 5, 1.4)
+    this.lookAt = null; input.lmbPressed = false
+  }
+
+  updateCine(rdt) {
+    const c = this.cine
+    c.t += rdt
+    const up = new THREE.Vector3(0, 1, 0)
+    const dir = c.to.clone().sub(c.from); const len = Math.max(1, dir.length()); dir.normalize()
+    const side = new THREE.Vector3().crossVectors(dir, up).normalize()
+    if (c.phase === 'fly') {
+      const k = Math.min(1, c.t / c.fly)
+      c.bullet.position.lerpVectors(c.from, c.to, k)
+      c.bullet.lookAt(c.to)
+      c.scale = 0.1 + 0.05 * Math.sin(k * 3.14)
+      // frame the officer, the bullet and the target from the side, then ride along behind the bullet
+      const mid = c.from.clone().lerp(c.to, 0.5)
+      const wantPos = mid.clone().addScaledVector(side, Math.max(4.5, len * 0.7)).add(new THREE.Vector3(0, 1.8, 0))
+      const wantLook = k < 0.2 ? c.from.clone().lerp(c.bullet.position, k * 5) : c.bullet.position.clone()
+      c.camPos.lerp(wantPos, Math.min(1, rdt * 2.2)); c.camLook.lerp(wantLook, Math.min(1, rdt * 4))
+      if (k >= 1) this.cineImpact()
+    } else if (c.phase === 'impact' || c.phase === 'hold') {
+      c.scale += ((c.phase === 'impact' ? 0.25 : 1) - c.scale) * Math.min(1, rdt * 1.5)
+      const wantPos = c.to.clone().addScaledVector(side, 3.2).addScaledVector(dir, -2.2).add(new THREE.Vector3(0, 0.9, 0))
+      c.camPos.lerp(wantPos, Math.min(1, rdt * 2.0)); c.camLook.lerp(c.to.clone().add(new THREE.Vector3(0, 0.2, 0)), Math.min(1, rdt * 3))
+      if (c.phase === 'impact' && c.t >= c.fly + c.impact) { c.phase = 'hold'; this.eliminatePolice(c.shooter, 'innocent') }
+    }
+    c.beam.material.opacity = 0.3 + Math.sin(this.time * 6) * 0.1
+    c.beam.position.y = groundHeight(c.shooter.x, c.shooter.z) + 4.5
+  }
+
+  cineImpact() {
+    const c = this.cine
+    c.phase = 'impact'
+    if (c.bullet) { this.root.remove(c.bullet); c.bullet = null }
+    const t = c.target
+    t.alive = false; t.speed = 0; this.clearPose(t); this.releasePost(t)
+    t.actor.target.fall = 1; t.actor.frozen = false
+    this.fx.burst(t.x, 1.0, t.z, '#ff7a90', 22, 3.6, 1.3); this.fx.ring(t.x, t.z, '#ff4d6d', 5, 1.2)
+    sfx.gasp()
+  }
+
+  endCine() {
+    const c = this.cine; if (!c) return
+    if (c.bullet) this.root.remove(c.bullet)
+    this.root.remove(c.beam); this.cine = null
+  }
+
+  updateCineCam() {
+    const c = this.cam, k = this.cine
+    c.pos.copy(k.camPos); c.look.copy(k.camLook); c.fov = k.phase === 'fly' ? 46 : 38
+    this.viewDir.copy(c.look).sub(c.pos).normalize()
+  }
+
   resolveShot(shooter, target) {
     if (this.status === 'ended' && !this.demo) return
+    if (this.cine) return
+    if (this.wantsCine(shooter, target)) { this.beginCine(shooter, target); return }
     const guest = this.net && !this.isAuth                    // online guests only ask: the host rules on every shot
     if (target.kind === 'npc') {
       target.alive = false; target.speed = 0; this.clearPose(target); this.releasePost(target)
@@ -1188,7 +1346,7 @@ export class Sim {
     const k = input.keys
     const playing = this.status === 'playing'
     const held = (c) => k.has(c)
-    if (!playing || this.uiPaused || this.puzzleOpen) { a.speed *= 0.8; input.lmbPressed = false; if (this.uiPaused) { a.stealing = false; a.emoting = false; a.actor.target.steal = 0 } return }
+    if (!playing || this.uiPaused || this.puzzleOpen || this.cine) { a.speed *= 0.8; input.lmbPressed = false; if (this.uiPaused) { a.stealing = false; a.emoting = false; a.actor.target.steal = 0 } return }
     if (a.caught || !a.alive) return
 
     const fps = this.view === 'fps'
@@ -1625,6 +1783,10 @@ export class Sim {
   update(dt) {
     dt = Math.min(dt, 0.05)
     if (this.paused) return
+    if (this.cine) {                                           // slow motion: the world runs at a fraction of the speed, the show at full speed
+      if (this.status === 'ended' && this.cine.phase !== 'hold') this.endCine()
+      else { const rdt = dt; this.updateCine(rdt); dt *= this.cine.scale }
+    }
     this.time += dt
     // intro
     if (this.status === 'intro') {
@@ -1726,6 +1888,7 @@ export class Sim {
     // ---- apply to actors
     for (const a of this.agents) this.applyActor(a, dt)
     this.updateLoot(dt)
+    this.updateGates(dt)
     this.updateMarkers(dt)
     this.updateGhostGlow()
     if (this.reveal) this.updateReveal(dt)
@@ -1904,6 +2067,7 @@ export class Sim {
   // ----------------------------------------------------------- camera -----
   updateCamera(dt) {
     const c = this.cam
+    if (this.cine) return this.updateCineCam()
     if (this.status === 'demo' || !this.human) {
       c.orbit += dt * 0.06
       const r = 58, h = 26
@@ -2119,6 +2283,7 @@ export class Sim {
       target: this.target,
       role: (this.spectating && this.me ? this.me : h)?.kind || null,
       mode: this.mode, sanity: this.sanity, ghostT: this.ghostT,
+      cine: this.cine ? { who: this.cine.name, phase: this.cine.phase } : null,
       alive: this.mode === 'killer' ? this.freeThieves().length : 0,
       canKill: !!h && this.canKill(h),
       scoped: this.scoped,

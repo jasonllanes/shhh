@@ -212,7 +212,13 @@ export function Hud() {
       </div>
 
       {hud.status === 'ended' && <RevealArrows />}
-      {touch && !paused && (hud.status === 'playing' || hud.status === 'ended') && <TouchControls hud={hud.status === 'playing' ? hud : { ...hud, canKill: false }} lookOnly={hud.status !== 'playing'} />}
+      {hud.cine && (
+        <div className="cine">
+          <div className="cine-bar top" /><div className="cine-bar bot" />
+          <div className="cine-cap"><b>{hud.cine.who}</b> {hud.cine.who === 'You' ? 'fired at an innocent villager…' : 'fired at an innocent villager…'}{hud.cine.phase !== 'fly' && <div className="cine-sub">{hud.cine.who === 'You' ? 'That was no thief. You are out!' : 'That was no thief. The officer is out!'}</div>}</div>
+        </div>
+      )}
+      {touch && !paused && !hud.cine && (hud.status === 'playing' || hud.status === 'ended') && <TouchControls hud={hud.status === 'playing' ? hud : { ...hud, canKill: false }} lookOnly={hud.status !== 'playing'} />}
 
       {swap && (
         <div key={swap.id} className="swap-banner">
