@@ -75,16 +75,18 @@ export function useControlMode() {
 // x, y: where the middle of the button sits, in % of the screen (a left-handed layout mirrors x). `page`: 'play' or 'ghost' (when you are a ghost).
 // who: 'all' | 'police' | 'thief'
 export const TOUCH = [
+  // MOBA-style: the big action button in the corner, the other actions fanned out around it as skills
   { id: 'stick', joystick: true, label: 'Move', x: 13, y: 70, page: 'play' },
-  { id: 'use', label: 'Use', icon: '✋', hint: 'Steal · doors · tasks', x: 90, y: 66, size: 'big', who: 'all', page: 'play' },
-  { id: 'fire', label: 'Shoot', icon: '🎯', hint: 'Shoot / stab', x: 78, y: 84, who: 'police', page: 'play' },
-  { id: 'aim', label: 'Aim', icon: '🔍', hint: 'Scope in', x: 92, y: 40, who: 'police', page: 'play' },
-  { id: 'sit', label: 'Sit', icon: '🪑', hint: 'Sit / stand up', x: 77, y: 58, who: 'all', page: 'play' },
-  { id: 'talk', label: 'Talk', icon: '💬', hint: 'Talk to a villager', x: 66, y: 80, who: 'thief', page: 'play' },
-  { id: 'carry', label: 'Carry', icon: '🧺', hint: 'Basket / broom', x: 66, y: 62, size: 'small', who: 'all', page: 'play' },
-  { id: 'flash', label: 'Flash', icon: '💥', hint: 'Flashbang: blinds the police', x: 66, y: 44, size: 'small', who: 'thief', page: 'play' },
-  { id: 'swap', label: 'Look', icon: '🎭', hint: 'Switch to another look', x: 55, y: 62, size: 'small', who: 'thief', page: 'play' },
-  { id: 'run', label: 'Run', icon: '💨', hint: 'Hold to run', x: 29, y: 86, who: 'all', page: 'play' },
+  { id: 'use', label: 'Use', icon: '✋', hint: 'Steal · doors · tasks', x: 90, y: 70, size: 'big', who: 'all', page: 'play' },
+  { id: 'fire', label: 'Shoot', icon: '🎯', hint: 'Shoot / stab', x: 76.5, y: 74, who: 'police', page: 'play' },
+  { id: 'talk', label: 'Talk', icon: '💬', hint: 'Talk to a villager', x: 76.5, y: 74, who: 'thief', page: 'play' },
+  { id: 'aim', label: 'Aim', icon: '🔍', hint: 'Scope in', x: 79, y: 52, size: 'small', who: 'police', page: 'play' },
+  { id: 'flash', label: 'Flash', icon: '💥', hint: 'Flashbang: blinds the police', x: 79, y: 52, size: 'small', skill: true, who: 'thief', page: 'play' },
+  { id: 'carry', label: 'Carry', icon: '🧺', hint: 'Basket / broom', x: 87, y: 40, size: 'small', who: 'police', page: 'play' },
+  { id: 'swap', label: 'Look', icon: '🎭', hint: 'Switch to another look', x: 87, y: 40, size: 'small', skill: true, who: 'thief', page: 'play' },
+  { id: 'sit', label: 'Sit', icon: '🪑', hint: 'Sit / stand up', x: 79, y: 88, size: 'small', who: 'all', page: 'play' },
+  { id: 'carry2', label: 'Carry', icon: '🧺', hint: 'Basket / broom', x: 66, y: 86, size: 'small', who: 'thief', page: 'play', act: 'carry' },
+  { id: 'run', label: 'Run', icon: '💨', hint: 'Tap to switch between walking and running', x: 29, y: 84, who: 'all', page: 'play', toggle: true },
   { id: 'view', label: 'View', icon: '🎥', hint: '1st / 3rd person', x: 66, y: 9, size: 'small', who: 'all', page: 'play' },
   { id: 'pause', label: 'Pause', icon: '⏸', hint: 'Pause menu', x: 73, y: 9, size: 'small', who: 'all', page: 'play' },
   { id: 'stick2', joystick: true, label: 'Fly', x: 13, y: 70, page: 'ghost' },
@@ -96,11 +98,11 @@ export const TOUCH = [
 ]
 
 const LKEY = 'shhh-touch'
-export const DEFAULT_LAYOUT = { hand: 'right', size: 'm', look: 'm', custom: {} }     // custom: buttons the player dragged: { id: { x, y } }
+export const DEFAULT_LAYOUT = { hand: 'right', size: 'm', look: 'm', custom: {}, scales: {} }     // custom: buttons the player dragged: { id: { x, y } }
 const lListeners = new Set()
 let layout = (() => {
-  try { const v = JSON.parse(localStorage.getItem(LKEY) || 'null'); if (v && typeof v === 'object') return { ...DEFAULT_LAYOUT, ...v, custom: { ...(v.custom || {}) } } } catch { /* ignore */ }
-  return { ...DEFAULT_LAYOUT, custom: {} }
+  try { const v = JSON.parse(localStorage.getItem(LKEY) || 'null'); if (v && typeof v === 'object') return { ...DEFAULT_LAYOUT, ...v, custom: { ...(v.custom || {}) }, scales: { ...(v.scales || {}) } } } catch { /* ignore */ }
+  return { ...DEFAULT_LAYOUT, custom: {}, scales: {} }
 })()
 export const getLayout = () => layout
 export function setLayout(patch) {
@@ -108,13 +110,15 @@ export function setLayout(patch) {
   try { localStorage.setItem(LKEY, JSON.stringify(layout)) } catch { /* ignore */ }
   for (const l of lListeners) l(layout)
 }
-export const resetLayout = () => setLayout({ ...DEFAULT_LAYOUT, custom: {} })
-export const layoutIsDefault = () => layout.hand === 'right' && layout.size === 'm' && layout.look === 'm' && !Object.keys(layout.custom).length
+export const resetLayout = () => setLayout({ ...DEFAULT_LAYOUT, custom: {}, scales: {} })
+export const layoutIsDefault = () => layout.hand === 'right' && layout.size === 'm' && layout.look === 'm' && !Object.keys(layout.custom).length && !Object.keys(layout.scales || {}).length
 export function useLayout() {
   const [l, setL] = useState(layout)
   useEffect(() => { lListeners.add(setL); setL(layout); return () => lListeners.delete(setL) }, [])
   return l
 }
+export const SCALE_MIN = 0.5, SCALE_MAX = 1.9
+export const scaleOf = (id, l = layout) => (l.scales && l.scales[id]) || 1
 export const SIZE = { s: 0.82, m: 1, l: 1.22 }
 export const LOOK = { s: 0.7, m: 1, l: 1.5 }
 // where a button is right now (a dragged position wins; the left-handed layout mirrors the defaults)

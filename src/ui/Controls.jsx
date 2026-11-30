@@ -3,7 +3,7 @@ import { useStore } from '../game/store.js'
 import { Btn, Icon, Ribbon } from './kit.jsx'
 import { sfx } from '../game/sfx.js'
 import { ACTIONS, RESERVED, keyName, setBind, resetBinds, useBinds, isDefault } from '../game/keymap.js'
-import { useControlMode, setControlMode, canFullscreen, toggleFullscreen, useFullscreen, useLayout, setLayout, resetLayout, layoutIsDefault } from '../game/controls.js'
+import { useControlMode, setControlMode, canFullscreen, toggleFullscreen, useFullscreen, useLayout, setLayout, scaleOf, SCALE_MIN, SCALE_MAX, TOUCH, resetLayout, layoutIsDefault } from '../game/controls.js'
 import { TouchControls } from './TouchControls.jsx'
 
 const MOUSE = [['Mouse', 'Look around'], ['Left click', 'Shoot / stab · pick a seat'], ['Right click', 'Aim (tap or hold: set in the pause menu)'], ['Wheel', 'Zoom the camera (3rd person)'], ['Alt', 'Free the mouse cursor'], ['Esc', 'Pause'], ['← →', 'Turn the camera']]
@@ -25,11 +25,22 @@ function KeyRow({ a, code, listening, onListen }) {
 function LayoutEditor({ onDone }) {
   const layout = useLayout()
   const [page, setPage] = useState('play')
+  const [sel, setSel] = useState(null)
+  const c = TOUCH.find((t) => t.id === sel)
+  const z = sel ? scaleOf(sel, layout) : 1
+  const setZ = (v) => { const n = Math.round(Math.max(SCALE_MIN, Math.min(SCALE_MAX, v)) * 100) / 100; const scales = { ...(layout.scales || {}) }; if (Math.abs(n - 1) < 0.02) delete scales[sel]; else scales[sel] = n; setLayout({ scales }) }
   return (
-    <div className="layout-editor">
-      <TouchControls hud={{}} editing page={page} />
-      <div className="le-bar paper tan">
-        <b>Drag the buttons where you want them</b>
+    <div className="layout-editor" onPointerDown={() => setSel(null)}>
+      <TouchControls hud={{}} editing page={page} sel={sel} onSel={setSel} />
+      <div className="le-bar paper tan" onPointerDown={(e) => e.stopPropagation()}>
+        <b>Drag a button to move it · tap it to resize</b>
+        <div className="le-size">
+          <span>{c ? c.label : 'Pick a button'}</span>
+          <button className="le-step" disabled={!c} onClick={() => { sfx.pop(); setZ(z - 0.1) }}>−</button>
+          <input type="range" min={SCALE_MIN} max={SCALE_MAX} step="0.05" value={z} disabled={!c} onChange={(e) => setZ(+e.target.value)} />
+          <button className="le-step" disabled={!c} onClick={() => { sfx.pop(); setZ(z + 0.1) }}>+</button>
+          <small>{Math.round(z * 100)}%</small>
+        </div>
         <Seg value={page} options={[['play', 'Playing'], ['ghost', 'As a ghost']]} onChange={setPage} />
         <Seg value={layout.hand} options={[['right', 'Right hand'], ['left', 'Left hand']]} onChange={(hand) => setLayout({ hand, custom: {} })} />
         <Seg value={layout.size} options={[['s', 'Small'], ['m', 'Medium'], ['l', 'Large']]} onChange={(size) => setLayout({ size })} />
