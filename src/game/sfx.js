@@ -91,6 +91,7 @@ export const sfx = {
   toggle: (on) => { if (!play(on ? 'toggle_on' : 'toggle_off', { v: 0.55 })) tone({ f: on ? 700 : 480, f2: on ? 900 : 360, t: 0.08, type: 'triangle', v: 0.22 }) },
   tick: () => { tone({ f: 1100, t: 0.04, type: 'square', v: 0.05 }) },
   steal: fx('synth_process_complete', { v: 0.5, jitter: 0 }, () => { [660, 880, 1175, 1568].forEach((f, i) => tone({ f, t: 0.18, type: 'triangle', v: 0.25, delay: i * 0.07 })) }),
+  thunder: () => { noise({ t: 0.22, v: 0.9, lp: 7000 }); noise({ t: 1.9, v: 0.9, lp: 420, delay: 0.12 }); tone({ f: 70, f2: 28, t: 1.4, type: 'sawtooth', v: 0.25, delay: 0.1 }); noise({ t: 0.18, v: 0.6, lp: 5000, delay: 0.45 }) },
   flash: () => { tone({ f: 2400, t: 0.5, type: 'sine', v: 0.1 }); tone({ f: 180, t: 0.25, type: 'square', v: 0.16 }); tone({ f: 3100, t: 1.2, type: 'sine', v: 0.04, delay: 0.1 }) },
   alert: fx('synth_warning', { v: 0.42, jitter: 0 }, () => { tone({ f: 520, t: 0.18, type: 'sawtooth', v: 0.14 }); tone({ f: 390, t: 0.28, type: 'sawtooth', v: 0.14, delay: 0.16 }) }),
   shot: () => {

@@ -83,6 +83,7 @@ export function Hud() {
   const aimMode = useStore((s) => s.settings.aimMode)
   const swap = useStore((s) => s.swap)
   const announce = useStore((s) => s.announce)
+  const thunder = useStore((s) => s.thunder)
   const setSettings = useStore((s) => s.setSettings)
   const online = useStore((s) => !!s.match)
   const touch = useControlMode() === 'touch'
@@ -106,6 +107,7 @@ export function Hud() {
         </div>
         {hud.mode === 'sanity' && <div className={`sanity ${hud.ghostT > 0 ? 'ghost' : ''}`}><b>{hud.ghostT > 0 ? `GHOST TIME ${Math.ceil(hud.ghostT)}s` : 'Citizen’s sanity'}</b><Bar value={hud.ghostT > 0 ? hud.ghostT / 20 : hud.sanity / 100} color={hud.ghostT > 0 ? 'pink' : 'cyan'} style={{ width: '12em' }} /></div>}
         {hud.mode === 'sanity' && hud.ghostT > 0 && <div className="ghost-tint" />}
+        {thunder > 0 && hud.mode === 'sanity' && <div key={thunder} className="thunder" />}
         {hud.blind > 0 && <div className="flashed" style={{ opacity: Math.min(1, hud.blind / 1.3) }} />}
         {announce && hud.status === 'playing' && (
           <div key={announce.id} className={`announce ${announce.tone}`}>

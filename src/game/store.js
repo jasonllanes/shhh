@@ -59,6 +59,8 @@ export const useStore = create((set, get) => ({
   setHelp: (showHelp) => set({ showHelp }),
   setAbout: (showAbout) => set({ showAbout }),
   setShowControls: (showControls) => set({ showControls }),
+  thunder: 0,                           // bumps every time a thunder flash should play (Sanity Mode: ghost time starts / ends)
+  bumpThunder: () => set((s) => ({ thunder: s.thunder + 1 })),
   announce: null,                       // the big banner for everybody: { id, title, sub, tone, icon }
   setAnnounce: (a) => { set({ announce: a }); setTimeout(() => set((s) => (s.announce && s.announce.id === a.id ? { announce: null } : {})), 4200) },
   setSwap: (swap) => { set({ swap }); setTimeout(() => set((s) => (s.swap && s.swap.id === swap.id ? { swap: null } : {})), 2600) },

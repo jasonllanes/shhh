@@ -93,6 +93,7 @@ function World() {
       cb: {
         hud: (h) => useStore.getState().setHud(h),
         toast: (t) => useStore.getState().pushToast(t),
+        thunder: () => { if (mode === 'game') useStore.getState().bumpThunder() },
         announce: (a) => { if (mode === 'game') useStore.getState().setAnnounce(a) },
         end: (r) => useStore.getState().setResult(r),
         view: (v) => useStore.getState().setSettings({ view: v }),

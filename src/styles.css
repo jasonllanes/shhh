@@ -666,3 +666,7 @@ body.touch .hud .prompt { bottom: 8em; }
 .skill.out { opacity: 0.45; }
 body.touch .skills { display: none; }
 .flashed { position: fixed; inset: 0; z-index: 20; pointer-events: none; background: #fff; transition: opacity 0.1s linear; }
+
+/* Sanity Mode: the thunder flash when ghost time starts and ends (the screen is white while the ghosts change shape) */
+.thunder { position: fixed; inset: 0; z-index: 30; pointer-events: none; background: radial-gradient(ellipse at 50% 30%, #fff 0%, #eef0ff 55%, #cfd6ff 100%); opacity: 0; animation: thunder 1.15s linear both; }
+@keyframes thunder { 0%, 22% { opacity: 1; } 32% { opacity: 0.2; } 38% { opacity: 0.9; } 50% { opacity: 0.05; } 58% { opacity: 0.45; } 100% { opacity: 0; } }

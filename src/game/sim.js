@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { world, resolve, findPath, isFree, segmentBlocked, groundHeight, nearestFreePoint, mulberry32 } from './world.js'
-import { Actor, VILLAGER_SLUGS, POLICE_SLUGS, ALL_VILLAGERS, ALL_POLICE, defaultCast, assets } from './actors.js'
+import { Actor, MonsterActor, MONSTER_SCALE, loadMonster, VILLAGER_SLUGS, POLICE_SLUGS, ALL_VILLAGERS, ALL_POLICE, defaultCast, assets } from './actors.js'
 import { weapon } from './weapon.js'
 import { buildLootMesh, buildLootMarker, lootIcons } from './loot.js'
 import { mesh, mat } from './village.js'
@@ -141,6 +141,7 @@ export class Sim {
       weapon.kind = world.id === 'office' ? 'gun' : 'bow'                         // pistol in the Office, the king's bow elsewhere
     }
     this.mode = settings.mode || 'steal'                      // 'steal' | 'killer' | 'sanity'
+    this.ghostCycles = 0; this.morphQ = null
     this.sanity = 0; this.ghostT = 0                         // sanity mode: the citizen's sanity (0-100) and the seconds of ghost time left
     this.hurtT = 0
     this.dark = 0                                            // 0-1: how far the world has gone dark (Sanity Mode ghost time)
@@ -151,6 +152,7 @@ export class Sim {
     this.scoped = false                                      // aiming (third person: the crosshair only shows, and you can only shoot, while scoped)
     this.aimMode = settings.aimMode || 'tap'
     this.demo = demo
+    if (settings.mode === 'sanity' && !demo) loadMonster()                  // (3.8 MB, fetched only when it is needed)
     this.cb = cb
     this.match = demo ? null : match                         // a multiplayer round (null: solo, or the menu background)
     this.net = this.match ? net : null                       // the RoomNet that carries it
@@ -273,9 +275,10 @@ export class Sim {
   }
 
   makeAgent(kind, slug, x, z, rng = Math.random) {
-    const actor = new Actor(slug, { scale: kind === 'police' ? 1 : 0.96 + rng() * 0.08 })
+    const baseScale = kind === 'police' ? 1 : 0.96 + rng() * 0.08
+    const actor = new Actor(slug, { scale: baseScale })
     const a = {
-      id: this.nextId++, kind, slug, human: false, hp: 100, actor, x, z, yaw: rng() * 6.28, speed: 0,
+      id: this.nextId++, kind, slug, baseScale, human: false, hp: 100, actor, x, z, yaw: rng() * 6.28, speed: 0,
       alive: true, caught: false, hidden: false, noClip: false, noClipFinal: false,
       path: [], st: 'choose', t: Math.random() * 2, post: null, dest: null,
       walkSpeed: 1.65 + rng() * 0.45, idleAnim: rng() < 0.5 ? 'Idle' : 'Idle2', workAnim: null,
@@ -808,6 +811,8 @@ export class Sim {
   startGhosts() { this.sanity = 100; this.ghostT = 20; this.ghostBanner(true) }
   ghostBanner(on) {
     setDark(on)
+    if (on) this.ghostCycles++
+    this.thunder(); this.morphQ = { t: 0.16, on }                  // the swap happens while the screen is white: nobody sees who becomes what
     if (on) { sfx.alert(); this.toast(this.human?.kind === 'thief' ? 'GHOST TIME! Strike the citizen!' : 'GHOST TIME! Survive until it passes!', 'bad', 'warningCircle') }
     else this.toast('The ghosts fade back into villagers.', 'good', 'warningCircle')
   }
@@ -1605,6 +1610,7 @@ export class Sim {
       this.suspTickT -= dt; if (this.suspTickT <= 0) { this.suspTickT = 0.3; this.suspicionTick(0.3) }
     }
     if (this.taskCd > 0) this.taskCd -= dt
+    if (this.morphQ && (this.morphQ.t -= dt) <= 0) { const q = this.morphQ; this.morphQ = null; this.morphGhosts(q.on) }
     this.dark += ((this.mode === 'sanity' && this.ghostT > 0 ? 1 : 0) - this.dark) * Math.min(1, dt * 1.5)
     if (this.hurtT > 0) this.hurtT -= dt
     for (const t of this.agents) { if (t.spotted > 0) t.spotted -= dt; if (t.slowT > 0) t.slowT -= dt; if (t.blindT > 0) t.blindT -= dt }
@@ -1667,8 +1673,16 @@ export class Sim {
   }
   reskin(a, slug) {
     if (!ALL_VILLAGERS.includes(slug) || slug === a.slug) return
+    this.swapActor(a, new Actor(slug, { scale: a.baseScale ?? a.actor.scale }))
+    a.slug = slug
+    this.fx.burst(a.x, 1.0, a.z, '#d9d2ff', 18, 2.6, 1.2)
+    a.spotted = 0
+    for (const p of this.livePolice()) p.susp?.delete(a.id)            // the officers lose track of them
+  }
+
+  // put a different body on a character (the pose, position and carried things carry over)
+  swapActor(a, na) {
     const old = a.actor
-    const na = new Actor(slug, { scale: old.scale })
     Object.assign(na.ov, old.ov); Object.assign(na.target, old.target)
     na.seatH = old.seatH; na.frozen = old.frozen
     for (const [slot, pr] of Object.entries(old.props)) na.hold(slot, pr.kind)
@@ -1679,10 +1693,30 @@ export class Sim {
     this.agentsGroup.add(na.root)
     if (this.hover === a) this.setHover(null)
     if (a.glow) { a.glow = false; if (a.aura) { this.agentsGroup.remove(a.aura); a.aura.traverse((o) => { o.geometry?.dispose(); o.material?.dispose() }); a.aura = a.auraMesh = null } }
-    a.actor = na; a.slug = slug
-    this.fx.burst(a.x, 1.0, a.z, '#d9d2ff', 18, 2.6, 1.2)
-    a.spotted = 0
-    for (const p of this.livePolice()) p.susp?.delete(a.id)            // the officers lose track of them
+    a.actor = na
+  }
+
+  // ---- Sanity Mode: ghost time turns the ghosts into the bone crawler monster (and back, as somebody else), behind a thunder flash ----
+  thunder() { this.cb.thunder?.(); sfx.thunder() }
+  morphGhosts(on) {
+    for (const a of this.agents) {
+      if (a.kind !== 'thief') continue
+      if (on) {
+        if (!assets.monster || a.slug === 'monster') continue
+        a.formSlug = a.slug
+        this.swapActor(a, new MonsterActor({ scale: MONSTER_SCALE }))
+        a.slug = 'monster'
+        this.fx.burst(a.x, 1.0, a.z, '#ff3030', 22, 3.2, 1.4)
+      } else if (a.slug === 'monster') {
+        const pool = this.civ.filter((s) => s !== a.formSlug)                 // back to a normal villager - but not the one they were before
+        const list = pool.length ? pool : this.civ
+        const slug = list[(a.id * 7 + this.ghostCycles * 13) % list.length]
+        this.swapActor(a, new Actor(slug, { scale: a.baseScale ?? 1 }))
+        a.slug = slug; a.formSlug = null; a.spotted = 0
+        this.fx.burst(a.x, 1.0, a.z, '#d9d2ff', 18, 2.6, 1.2)
+        for (const p of this.livePolice()) p.susp?.delete(a.id)
+      }
+    }
   }
 
   // what a player carries (a basket in the left hand, a broom in the right; the pistol or bow takes the right hand when it is raised)
