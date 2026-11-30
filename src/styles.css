@@ -731,3 +731,8 @@ body.touch .corner, body.touch .corner.ingame { top: 0.4em; right: 3.4em; }
   .lobby .host-chip { display: none; }
   .modal-wrap { padding: 0.3em 0; }
 }
+
+/* touch: the prompt is a tappable button (no hotkey badge) */
+body.touch .hud .prompt .pill { display: none; }
+.tprompt { position: absolute; left: 50%; bottom: 8.6em; transform: translateX(-50%); pointer-events: auto; touch-action: none; border: 0.16em solid var(--ink); border-bottom-width: 0.26em; border-radius: 2em; background: var(--cream); color: var(--ink); font: inherit; font-weight: 700; font-size: 1.05em; padding: 0.3em 1.2em; box-shadow: 0 0.2em 0.5em rgba(40, 20, 50, 0.4); user-select: none; -webkit-user-select: none; white-space: nowrap; }
+.tprompt.down { transform: translateX(-50%) scale(0.93); background: rgba(247, 185, 74, 0.95); }

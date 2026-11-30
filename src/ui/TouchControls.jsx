@@ -122,6 +122,20 @@ function LookPad() {
   return <div className="touch-look" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onContextMenu={(e) => e.preventDefault()} />
 }
 
+// the contextual prompt ("Sit here", "Talk to this villager"...) as a button you tap, with no hotkey shown
+function PromptButton({ prompt }) {
+  const code = `Key${prompt.key}`
+  const [down, setDown] = useState(false)
+  const up = () => { setDown(false); holdKey(code, false) }
+  useEffect(() => () => holdKey(code, false), [code])
+  const text = prompt.text.replace('Hold E to ', 'Hold to ').replace(/^Press E to /, '')
+  return (
+    <button type="button" className={`tprompt ${down ? 'down' : ''}`} aria-label={text} onContextMenu={(e) => e.preventDefault()}
+      onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* gone */ } setDown(true); holdKey(code, true) }}
+      onPointerUp={up} onPointerCancel={up}>{text}</button>
+  )
+}
+
 // which buttons this player has right now
 function wanted(c, hud) {
   if (c.who === 'police' && !(hud.canKill && !(c.id === 'aim' && hud.mode === 'killer'))) return false
@@ -139,6 +153,7 @@ export function TouchControls({ hud, editing = false, page: forced, lookOnly = f
   return (
     <div className={`touch-ui ${editing ? 'editing' : ''}`}>
       {!editing && <LookPad />}
+      {!editing && hud?.prompt && hud.status === 'playing' && <PromptButton prompt={hud.prompt} />}
       {shown.map((c) => {
         const p = placeOf(c, layout), z = s * scaleOf(c.id, layout)
         return c.joystick ? <Stick key={c.id} c={c} p={p} s={z} editing={editing} onSel={onSel} picked={sel === c.id} /> : <Button key={c.id} c={c} p={p} s={z} editing={editing} onSel={onSel} picked={sel === c.id} on={c.id === 'aim' && !!hud?.scoped} badge={c.id === 'flash' ? hud?.skills?.flash : c.id === 'swap' ? hud?.skills?.swap : undefined} />
