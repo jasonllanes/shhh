@@ -14,10 +14,10 @@ export let BOUNDS = 50                // playable radius
 export const AGENT_R = 0.42
 export const world = {}
 
-export function loadMap(id, seed = 1, custom = null) {
+export function loadMap(id, seed = 1, custom = null, opts = {}) {
   for (let attempt = 0; attempt < 12; attempt++) {
     for (const k of Object.keys(world)) delete world[k]
-    Object.assign(world, { id, colliders: [], posts: [], lootSpots: [], zones: [], doors: [] })
+    Object.assign(world, { id, colliders: [], posts: [], lootSpots: [], zones: [], doors: [], hides: [] })
     const ctx = {
       world,
       circle: (x, z, r, low = false) => world.colliders.push({ type: 'circle', x, z, r, low }),
@@ -45,6 +45,7 @@ export function loadMap(id, seed = 1, custom = null) {
     world.lootSpots.forEach((l, i) => { l.id = i })
     if (world.cfg.minLoot && (world.lootSpots.length < world.cfg.minLoot || world.posts.length < 28)) continue
     world.posts.forEach((p, i) => { p.id = i })
+    if (opts.hides) placeHides(seed + attempt)                       // Sanity Mode: somewhere for the citizen to hide
     addStrolls(world.cfg.strollCount ?? 80)
     return world
   }
@@ -216,6 +217,63 @@ function bakeNav(half) {
   }
 }
 export const isFree = (x, z) => { const i = toCell(x), j = toCell(z); return i >= 0 && j >= 0 && i < N && j < N && !blocked[j * N + i] }
+
+// ---------------------------------------------------------- hiding spots ----
+// Sanity Mode: lockers (Office) or kegs and crates (Dungeon, Forest) the citizen can climb into. Placed on open, reachable floor away from
+// treasure and doors; a locker stands against a wall and faces away from it. Seeded, so every player gets the same ones.
+const HIDE_SIZE = { locker: [0.46, 0.32], keg: [0.6, 0.6], crate: [0.62, 0.62] }
+function blockDisc(x, z, r) {
+  for (let j = toCell(z - r - 0.5); j <= toCell(z + r + 0.5); j++) for (let i = toCell(x - r - 0.5); i <= toCell(x + r + 0.5); i++) {
+    if (i < 0 || j < 0 || i >= N || j >= N) continue
+    if (Math.hypot(cellC(i) - x, cellC(j) - z) < r + AGENT_R + 0.1) { blocked[j * N + i] = 1; reach[j * N + i] = 0 }
+  }
+}
+function placeHides(seed) {
+  const rnd = mulberry32((seed * 7919 + 17) >>> 0)
+  const office = world.id === 'office'
+  const want = world.id === 'forest' ? 8 : 6
+  const posts = world.posts.filter((p) => p.kind !== 'visit' && p.kind !== 'sit' && p.kind !== 'stroll')
+  for (let i = posts.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [posts[i], posts[j]] = [posts[j], posts[i]] }
+  const dirs = Array.from({ length: 8 }, (_, k) => [Math.sin(k * Math.PI / 4), Math.cos(k * Math.PI / 4)])
+  const openAround = (x, z) => dirs.every(([dx, dz]) => isFree(x + dx * 1.0, z + dz * 1.0) || segmentBlocked(x, z, x + dx * 1.0, z + dz * 1.0))      // not in a doorway or a pinch
+  const kinds = office ? ['locker'] : ['keg', 'crate']
+  for (const p of posts) {
+    if (world.hides.length >= want) break
+    for (let t = 0; t < 10; t++) {
+      const a = rnd() * 6.283, d = 2.0 + rnd() * 1.8
+      let x = p.x + Math.sin(a) * d, z = p.z + Math.cos(a) * d
+      if (!isFree(x, z) || !isReachable(x, z) || !openAround(x, z)) continue
+      if (world.hides.some((h) => Math.hypot(h.x - x, h.z - z) < 7)) continue
+      if (world.lootSpots.some((l) => Math.hypot(l.x - x, l.z - z) < 3)) continue
+      if (world.doors.some((dr) => Math.hypot(dr.x - x, dr.z - z) < 4.2)) continue
+      if (Math.hypot(x - world.cfg.center.x, z - world.cfg.center.z) < 3) continue
+      const kind = kinds[world.hides.length % kinds.length]
+      let yaw
+      if (kind === 'locker') {                       // against the nearest wall, facing away from it
+        let wd = 1e9, wi = -1
+        dirs.forEach(([dx, dz], k) => { const bd = rayBlockDistance(x, z, dx, dz, 2.2); if (bd < wd) { wd = bd; wi = k } })
+        if (wd > 2.0 || wi < 0) continue
+        const [wx, wz] = dirs[wi]
+        x += wx * Math.max(0, wd - 0.34); z += wz * Math.max(0, wd - 0.34)
+        yaw = Math.atan2(-wx, -wz)
+      } else {                                       // facing the most open direction
+        let best = -1, bl = -1
+        dirs.forEach(([dx, dz], k) => { const bd = rayBlockDistance(x, z, dx, dz, 4); if (bd > bl + 0.01 || (Math.abs(bd - bl) < 0.01 && rnd() < 0.5)) { bl = bd; best = k } })
+        if (bl < 2.4) continue
+        yaw = Math.atan2(dirs[best][0], dirs[best][1])
+      }
+      const fx = x + Math.sin(yaw) * 1.2, fz = z + Math.cos(yaw) * 1.2
+      if (!isFree(fx, fz) || !isReachable(fx, fz)) continue          // somebody must be able to stand in front of it
+      const [hw, hd] = HIDE_SIZE[kind]
+      world.colliders.push({ type: 'box', x, z, hw, hd, rot: yaw, low: false, hide: true })
+      const c = world.colliders[world.colliders.length - 1]
+      const r = Math.hypot(hw, hd); c.x0 = x - r; c.x1 = x + r; c.z0 = z - r; c.z1 = z + r
+      blockDisc(x, z, Math.max(hw, hd) * 0.9)
+      world.hides.push({ id: world.hides.length, kind, x, z, yaw })
+      break
+    }
+  }
+}
 
 // Strolling waypoints so there's always somewhere to wander (unlimited capacity).
 function addStrolls(count) {

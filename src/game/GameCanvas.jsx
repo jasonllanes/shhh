@@ -80,7 +80,7 @@ function World() {
     const map = mode === 'game' ? st.settings.map : entry ? entry.base : 'forest'
     const custom = mode === 'game' ? st.settings.custom : entry
     const match = mode === 'game' ? st.match : null            // multiplayer: everybody builds the same world from the host's seed
-    loadMap(map, custom?.seed ?? (match ? match.seed : Math.floor(Math.random() * 1e6)), custom)       // (an edited map keeps its layout)
+    loadMap(map, custom?.seed ?? (match ? match.seed : Math.floor(Math.random() * 1e6)), custom, { hides: mode === 'game' && st.settings.mode === 'sanity' })       // (an edited map keeps its layout; Sanity Mode adds hiding spots)
     if (mode === 'edit' && editCam.fresh) resetEditCam(world)
     const sc = map === 'dungeon' ? buildDungeon() : map === 'office' ? buildOffice() : buildForest()
     sceneRef.current = sc

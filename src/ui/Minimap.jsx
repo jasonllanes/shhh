@@ -75,6 +75,10 @@ export function Minimap() {
         ctx.fillStyle = task && l.taken ? '#5fe08a' : '#ffd23f'; ctx.strokeStyle = task && l.taken ? '#1c6b3a' : '#7a4a00'; ctx.lineWidth = 0.35
         ctx.fillRect(-1, -1, 2, 2); ctx.strokeRect(-1, -1, 2, 2); ctx.restore()
       }
+      // hiding spots (the citizen, in ghost time)
+      if (sim.mode === 'sanity' && sim.ghostT > 0 && h.kind === 'police') {
+        for (const s of sim.hides || []) { ctx.fillStyle = '#5fe08a'; ctx.strokeStyle = '#1c6b3a'; ctx.lineWidth = 0.35; ctx.fillRect(s.x - 1.1, s.z - 1.1, 2.2, 2.2); ctx.strokeRect(s.x - 1.1, s.z - 1.1, 2.2, 2.2) }
+      }
       // teammates / spotted thieves
       for (const a of sim.agents) {
         if (a === h || a.hidden || !a.alive) continue

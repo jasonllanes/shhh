@@ -8,6 +8,7 @@ import { lib } from './props.js'
 import { input, consume, setViewMode, setCursor } from './input.js'
 import { Viewmodel, Hands, makeArrow } from './gun.js'
 import { sfx, setDark } from './sfx.js'
+import { buildHide, HIDE_KINDS } from './hides.js'
 import { netMethods } from './simnet.js'
 
 // ------------------------------------------------------------ tuning -------
@@ -169,6 +170,7 @@ export class Sim {
     this.fx = new Fx(this.root)
     this.agents = []
     this.loot = []
+    this.hides = []
     this.alerts = []
     this.human = null
     this.status = demo ? 'demo' : 'intro'
@@ -229,6 +231,7 @@ export class Sim {
       const shuffle = (arr) => { const o = [...arr]; for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [o[i], o[j]] = [o[j], o[i]] } return o }
       const spots = shuffle(world.lootSpots).slice(0, s.loot)
       for (const sp of spots) this.addLoot(sp)
+      this.addHides()
 
       const killer = this.mode === 'killer'
       const nPolice = killer ? 0 : s.police, nThieves = killer ? Math.max(2, s.thieves) : s.thieves     // Serial Killer Mode: everybody is a player, no police
@@ -291,6 +294,75 @@ export class Sim {
     this.agentsGroup.add(actor.root)
     this.agents.push(a)
     return a
+  }
+
+  // Sanity Mode: lockers / kegs / crates the citizen can hide in during ghost time (see world.js placeHides)
+  addHides() {
+    this.hides = []
+    this.hideGroup = new THREE.Group(); this.root.add(this.hideGroup)
+    for (const h of world.hides || []) {
+      const y = groundHeight(h.x, h.z)
+      const g = buildHide(h.kind)
+      if (g) { g.position.set(h.x, y, h.z); g.rotation.y = h.yaw; this.hideGroup.add(g) }
+      const ring = mesh(new THREE.TorusGeometry(0.95, 0.06, 6, 28), '#7be07b', { rx: Math.PI / 2, mat: { emissive: '#3ddc6a', emissiveIntensity: 1.2, transparent: true, opacity: 0.85 }, cast: false, receive: false })
+      ring.position.set(h.x, y + 0.06, h.z); ring.visible = false; this.hideGroup.add(ring)
+      this.hides.push({ ...h, group: g, ring })
+    }
+  }
+
+  hideTaken(spot, by) { return this.agents.some((o) => o !== by && o.hidden && dist(o, spot) < 0.8) }
+
+  enterHide(a, s) {
+    a.hideIn = s; a.hidden = true; a.x = s.x; a.z = s.z; a.speed = 0; a.path = []
+    a.stealing = false; a.emoting = false; a.actor.root.visible = false
+    this.hideLook = { yaw: 0, pitch: 0 }
+    if (s.group) s.group.visible = false                    // (only on your own screen: from inside, its walls would block the view; everybody else still sees it)
+    sfx.door()
+    this.toast('You are hiding. Stay quiet…', 'good', 'tickV2')
+  }
+
+  exitHide(a, msg) {
+    const s = a.hideIn
+    if (!s) return
+    a.hideIn = null; a.hidden = false
+    if (s.group) s.group.visible = true
+    a.x = s.x + Math.sin(s.yaw) * 1.2; a.z = s.z + Math.cos(s.yaw) * 1.2; a.yaw = s.yaw; a.speed = 0
+    this.cam.yaw = s.yaw
+    sfx.door()
+    if (msg) this.toast(msg, 'good', 'tickV2')
+  }
+
+  // while hidden: no walking; E (or the end of ghost time) brings you back out
+  hiddenUpdate(a, dt) {
+    a.speed = 0
+    for (const k of ['KeyC', 'KeyQ', 'KeyF', 'KeyR', 'KeyT', 'KeyX', 'KeyV']) consume(k)
+    input.lmbPressed = false; input.rmbPressed = false
+    const out = consume('KeyE')
+    if (this.ghostT <= 0) return this.exitHide(a, 'The ghosts have faded. You came out.')
+    if (out) return this.exitHide(a)
+    this.prompt = { text: 'Press E to come out', key: 'E' }
+  }
+
+  // the view from inside: a fixed eye in the spot, looking out through its hole (you can only turn a little)
+  hideCamera(h, dt) {
+    const c = this.cam, s = h.hideIn, k = HIDE_KINDS[s.kind], L = this.hideLook || (this.hideLook = { yaw: 0, pitch: 0 })
+    L.yaw = clamp(L.yaw - input.dx * 0.0022, -0.6, 0.6); L.pitch = clamp(L.pitch + input.dy * 0.0022, -0.3, 0.3)
+    input.dx = input.dy = input.wheel = 0
+    const yaw = s.yaw + L.yaw, cp = Math.cos(L.pitch)
+    this.viewDir.set(Math.sin(yaw) * cp, -Math.sin(L.pitch), Math.cos(yaw) * cp)
+    this.camPos.set(s.x + Math.sin(s.yaw) * 0.1, groundHeight(s.x, s.z) + k.eye, s.z + Math.cos(s.yaw) * 0.1)
+    c.pos.copy(this.camPos); c.look.copy(this.camPos).add(this.viewDir)
+    c.fov = 56 - this.dark * 14; c.yaw = yaw
+    h.actor.root.visible = false
+  }
+
+  updateHides(dt) {
+    if (!this.hides?.length) return
+    const show = this.mode === 'sanity' && this.ghostT > 0 && this.human?.kind === 'police' && !this.human?.hideIn && this.status === 'playing'
+    for (const s of this.hides) {
+      s.ring.visible = show && !this.hideTaken(s, this.human)
+      if (s.ring.visible) s.ring.scale.setScalar(1 + Math.sin(this.time * 5 + s.id) * 0.08)
+    }
   }
 
   addLoot(spot) {
@@ -1050,6 +1122,7 @@ export class Sim {
 
   applyEnd(winner, reason, title, winId) {
     if (this.status === 'ended') return
+    for (const a of this.agents) if (a.hideIn) this.exitHide(a)
     this.status = 'ended'; this.endT = 0
     const youWon = winId !== undefined ? (this.me || this.human)?.id === winId : this.human ? (this.human.kind === 'thief' ? winner === 'thieves' : winner === 'police') : false
     this.result = {
@@ -1121,6 +1194,7 @@ export class Sim {
     const held = (c) => k.has(c)
     if (!playing || this.uiPaused || this.puzzleOpen) { a.speed *= 0.8; input.lmbPressed = false; if (this.uiPaused) { a.stealing = false; a.emoting = false; a.actor.target.steal = 0 } return }
     if (a.caught || !a.alive) return
+    if (a.hideIn) return this.hiddenUpdate(a, dt)
 
     const fps = this.view === 'fps'
     this._follow = 0
@@ -1215,6 +1289,20 @@ export class Sim {
       }
       if (!a.stealing) a.stealP = Math.max(0, a.stealP - dt * 2)
       a.actor.target.steal = a.stealing ? 1 : 0
+    }
+    // hiding spots (Sanity Mode, the citizen): in ghost time E climbs in; before that, E just tells you it is a good place to hide
+    if (sanityMode && a.kind === 'police' && this.hides.length && !a.stealing && !a.sitting && !this.prompt && !this.nearestDoor(a, 2.4)) {
+      let hn = null, hd = 2.1
+      for (const s of this.hides) { const d = dist(s, a); if (d < hd && !this.hideTaken(s, a)) { hd = d; hn = s } }
+      if (hn) {
+        if (this.ghostT > 0) {
+          this.prompt = { text: `Press E to hide in the ${hn.kind}`, key: 'E' }
+          if (ePress) this.enterHide(a, hn)
+        } else {
+          this.prompt = { text: `Press E to look at the ${hn.kind}`, key: 'E' }
+          if (ePress) this.announce('This is a good spot to hide', 'Come back here when the sanity bar is full and the ghosts come out', 'good', 'tickV2')
+        }
+      }
     }
     // doors: press E next to one to open or close it
     if (!a.stealing && !this.prompt && !a.sitting) {
@@ -1632,6 +1720,7 @@ export class Sim {
     // ---- apply to actors
     for (const a of this.agents) this.applyActor(a, dt)
     this.updateLoot(dt)
+    this.updateHides(dt)
     this.updateMarkers(dt)
     this.updateGhostGlow()
     if (this.reveal) this.updateReveal(dt)
@@ -1854,6 +1943,7 @@ export class Sim {
     const police = h.kind === 'police'
     const fpsOn = this.view === 'fps' && this.status === 'playing'
     const active = this.status === 'playing' || this.status === 'intro' || this.status === 'ended'
+    if (h.hideIn && this.status === 'playing') return this.hideCamera(h, dt)
     // ---- look input
     if (this.view === 'fps') {
       const sens = 0.0022 * (1 - this.zoom * 0.45)
@@ -2068,6 +2158,7 @@ export class Sim {
       stealP: h?.kind === 'thief' ? h.stealP : 0,
       heat: this.heat,
       blind: Math.max(0, (this.me || h)?.blindT || 0),
+      hiding: h?.hideIn ? h.hideIn.kind : null,
       skills: (this.me || h)?.kind === this.skillKind() ? { flash: (this.me || h).flash || 0, swap: (this.me || h).swap || 0, flashOn: this.mode !== 'killer' } : null,
       zoom: this.zoom,
       camLock: (world.cfg.cam.distRange || [0, 1])[0] === (world.cfg.cam.distRange || [0, 1])[1],       // a fixed-angle map: no camera zoom
