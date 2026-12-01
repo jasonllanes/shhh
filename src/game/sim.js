@@ -11,7 +11,7 @@ import { sfx, setDark } from './sfx.js'
 import { netMethods } from './simnet.js'
 
 // ------------------------------------------------------------ tuning -------
-const WALK = 1.9, RUN = 4.8
+const WALK = 1.9, RUN = 4.8, NPC_RUN = 3.9
 const VIEW_RANGE = 26, SPOT_RANGE = 24
 const STEAL_TIME = 4.2, STEAL_REACH = 2.7
 const FLASH_RANGE = 16, FLASH_TIME = 4.5                     // flashbang: how far it reaches, and for how long the officers are blind
@@ -490,9 +490,10 @@ export class Sim {
   }
 
   civilThink(a, dt) {
+    if (a.sprinting && a.st !== 'go' && a.st !== 'taskgo' && a.kind === 'npc') a.sprinting = false
     switch (a.st) {
       case 'choose':
-        if (a.taskLoot) this.endNpcTask(a)
+        if (a.taskPt) this.endNpcTask(a)
         if (this.npcLeaveStart(a)) break
         if (this.npcTaskStart(a)) break
         if (a.kind === 'npc' && Math.random() < 0.14 && this.tryPair(a)) break; this.pickPost(a); break
@@ -508,26 +509,35 @@ export class Sim {
         a.speed = 0; a.t -= dt
         if (a.t <= 0) this.npcEnter(a)
         break
-      case 'taskgo': {
-        const l = a.taskLoot
-        if (!l || (l.taken && !a.taskDecoy) || (a.taskDecoy && !this.taskOpen(l))) { a.st = 'choose'; break }
-        const arrived = this.follow(a, dt, a.walkSpeed)
+      case 'taskgo': {                                    // walking to a random spot to go through the same motion a thief makes (never at a treasure)
+        const pt = a.taskPt
+        if (!pt) { a.st = 'choose'; break }
+        if (a.runT > 0) a.runT -= dt
+        a.sprinting = a.runT > 0
+        const arrived = this.follow(a, dt, a.runT > 0 ? NPC_RUN : a.walkSpeed)
         if (a.aborted) { a.aborted = false; a.st = 'choose'; break }
-        if (arrived || Math.hypot(l.x - a.x, l.z - a.z) < STEAL_REACH - 0.6) { a.speed = 0; a.st = 'taskdo'; a.t = STEAL_TIME + rand(-0.4, 0.6) }
+        if (arrived || Math.hypot(pt.x - a.x, pt.z - a.z) < 0.9) { a.speed = 0; a.st = 'taskdo'; a.t = rand(3, 5.5) }
         break
       }
       case 'taskdo': {
-        const l = a.taskLoot
-        if (!l || (l.taken && !a.taskDecoy) || (a.taskDecoy && !this.taskOpen(l))) { a.st = 'choose'; break }
+        const pt = a.taskPt
+        if (!pt) { a.st = 'choose'; break }
         a.speed = 0; a.stealing = true
-        a.yaw = turnToward(a.yaw, Math.atan2(l.x - a.x, l.z - a.z), 8 * dt)
+        a.yaw = turnToward(a.yaw, pt.yaw, 6 * dt)
         a.actor.ov.stealDir.set(Math.sin(a.yaw), 0, Math.cos(a.yaw)); a.actor.target.steal = 1
         a.t -= dt
-        if (a.t <= 0) { const done = l, decoy = a.taskDecoy; this.endNpcTask(a); a.st = 'choose'; if (!decoy) this.npcTaskDone(a, done) }
+        if (a.t <= 0) { this.endNpcTask(a); a.st = 'choose' }
         break
       }
       case 'wait': a.t -= dt; a.speed = 0; if (a.t <= 0) a.st = 'choose'; break
-      case 'go': if (this.follow(a, dt, a.walkSpeed)) this.arrive(a); break
+      case 'go': {
+        // villagers break into a run now and then, for no reason at all
+        if (a.runT > 0) a.runT -= dt
+        else if (Math.random() < dt * 0.035) a.runT = rand(3, 8)
+        a.sprinting = a.runT > 0
+        if (this.follow(a, dt, a.runT > 0 ? NPC_RUN : a.walkSpeed)) { a.runT = 0; a.sprinting = false; this.arrive(a) }
+        break
+      }
       case 'work':
         a.speed = 0
         a.yaw = turnToward(a.yaw, a.workYaw ?? a.yaw, 4 * dt)
@@ -641,50 +651,31 @@ export class Sim {
     a.st = 'choose'
   }
 
-  // ---- villagers doing the same "task" a thief does -----------------------------------------------------------
-  // Some villagers (not all of them) have the treasure spots among their chores: they walk up and go through the very same motions a thief does.
-  // So the stealing animation alone proves nothing. When they finish, the item is gone for the thieves too and a new treasure turns up elsewhere.
+  // ---- villagers go through the same motion a thief makes, here and there across the map ------------------------------
+  // Some villagers (not all of them) now and then walk to a random place and reach out like a thief does. It happens away from the treasure and
+  // takes nothing, so the stealing animation alone proves nothing, and the thieves' treasure is never touched.
   isTaskNpc(a) { return a.kind === 'npc' && (a.id * 7) % 10 < 4 }
   npcTaskStart(a) {
     if (this.demo || !['steal', 'killer', 'sanity'].includes(this.mode) || a.kind !== 'npc' || !this.isTaskNpc(a) || (this.net && !this.isAuth) || this.status !== 'playing') return false
-    if ((a.taskCd = (a.taskCd || 0)) > this.time || (this.npcTaskNext || 25) > this.time || Math.random() > 0.3) return false
-    const decoy = this.mode === 'sanity'                                    // Sanity Mode: they only go through the motions at an open task (nothing is finished or spoiled)
-    const options = this.loot.filter((l) => !l.taken && (decoy || !l.claimed))
-    if (options.length <= (decoy ? 0 : 1)) return false                     // (never take the very last treasure)
-    options.sort((p, q) => dist(a, p) - dist(a, q))
-    const l = options[Math.floor(Math.random() * Math.min(3, options.length))]
-    if (dist(a, l) > 70) return false
-    if (!decoy) l.claimed = a.id
-    a.taskLoot = l; a.taskDecoy = decoy
-    this.setPath(a, l.x, l.z, false, 0.2); a.path.pop()
-    if (!a.path.length) a.path = [{ x: a.x, z: a.z }]
-    a.st = 'taskgo'; a.taskCd = this.time + rand(60, 100); this.npcTaskNext = this.time + rand(35, 60)        // (one villager at a time, so the treasure does not drain away)
+    if ((a.taskCd = (a.taskCd || 0)) > this.time || Math.random() > 0.3) return false
+    const awayFromLoot = (x, z) => this.loot.every((l) => Math.hypot(l.x - x, l.z - z) > 8)
+    let pt = null
+    const half = (world.cfg.navHalf || 40) - 4, c = world.cfg.center
+    for (let k = 0; k < 30 && !pt; k++) {
+      let x, z
+      if (Math.random() < 0.5) { const q = pick(world.posts); x = q.x + rand(-1.5, 1.5); z = q.z + rand(-1.5, 1.5) }      // near some chore spot...
+      else { x = c.x + rand(-half, half); z = c.z + rand(-half, half) }                                                       // ...or anywhere on the map
+      if (isFree(x, z) && dist(a, { x, z }) > 8 && dist(a, { x, z }) < 60 && awayFromLoot(x, z)) pt = { x, z, yaw: Math.random() * 6.283 }
+    }
+    if (!pt) return false
+    this.releasePost(a)
+    a.taskPt = pt
+    this.setPath(a, pt.x, pt.z, false, 0.5)
+    a.st = 'taskgo'; a.taskCd = this.time + rand(20, 45)
+    if (Math.random() < 0.25) a.runT = rand(3, 7)
     return true
   }
-  taskOpen(l) { return !l.taken }
-  endNpcTask(a) {
-    const l = a.taskLoot
-    if (l && l.claimed === a.id) l.claimed = null
-    a.taskLoot = null; a.taskDecoy = false; a.stealing = false; a.actor.target.steal = 0
-  }
-  npcTaskDone(a, l) {
-    if (l.taken || (this.net && !this.isAuth)) return
-    const used = new Set(this.loot.map((x) => x.spot.id))
-    const free = world.lootSpots.filter((sp) => !used.has(sp.id) && this.loot.every((x) => x.taken || Math.hypot(x.x - sp.x, x.z - sp.z) > 8))
-    const n = free.length ? free[Math.floor(Math.random() * free.length)].id : -1
-    this.netEmit({ k: 'npctask', s: a.id, l: l.id, n })
-    this.applyNpcTask(a, l, n)
-  }
-  applyNpcTask(a, l, n) {
-    if (l.taken) return
-    l.taken = true; l.lost = true; l.group.visible = false; l.claimed = null
-    this.fx.burst(l.x, l.spot.y + 0.5, l.z, '#b8b8c8', 14, 2.8, 1.0)
-    const sp = n >= 0 ? world.lootSpots[n] : null
-    if (sp) this.addLoot(sp)
-    const left = this.loot.filter((x) => !x.taken).length
-    if (this.target - this.stolen > left) this.target = this.stolen + left
-    if (this.isAuth) this.checkEnd()
-  }
+  endNpcTask(a) { a.taskPt = null; a.stealing = false; a.actor.target.steal = 0; a.runT = 0; a.sprinting = false }
 
   // --------------------------------------------------------- thief bots ----
   abortThief(a, cool = rand(6, 11)) {
@@ -1935,8 +1926,8 @@ export class Sim {
         const vis = this.canSee(p, x, VIEW_RANGE, BOT_FOV_HALF)
         let rate = vis ? -0.1 : -0.25, why = ''
         if (vis) {
-          if (x.sprinting) { rate += 0.75; why = 'sprint' }
-          if (x.stealing) { rate += 2; why = 'steal' }
+          if (x.sprinting) { rate += x.kind === 'npc' ? 0.25 : 0.75; why = 'sprint' }
+          if (x.stealing) { rate += x.kind === 'npc' ? 0.3 : 2; why = 'steal' }
           if (x.emoting || x.sitting) rate -= 0.3
           if (x.pc) rate -= 0.15                                // a basket or a broom makes you look like one of the busy villagers
           if (this.waitingNearLoot(x)) { rate += x.kind === 'npc' ? 0.06 : 0.45; why = why || 'loiter' }
