@@ -56,12 +56,21 @@ export const useNet = create((set, get) => ({
   },
 }))
 
+// the address bar always shows the room you are in (?room=ABC123), so the page can be reloaded or its link shared; leaving clears it
+function showRoomInUrl(code) {
+  try {
+    const u = new URL(location.href)
+    if (code) u.searchParams.set('room', code); else u.searchParams.delete('room')
+    if (u.href !== location.href) history.replaceState(history.state, '', u)
+  } catch { /* no history API here */ }
+}
+
 function attach(r) {
   drop()
   room = r
   bus.room = r
   if (import.meta.env.DEV || location.search.includes('debug')) window.__room = r       // handy for debugging in the console
-  r.on('change', () => { if (room === r) useNet.setState({ snap: r.snapshot() }) })
+  r.on('change', () => { if (room === r) { const snap = r.snapshot(); useNet.setState({ snap }); if (snap?.code) showRoomInUrl(snap.code) } })
   r.on('start', (msg) => useStore.getState().beginMatch(msg, r.me.id))
   r.on('peer-left', (id) => bus.sim?.netPeerLeft?.(id))
   r.on('left', (why) => {
@@ -71,12 +80,14 @@ function attach(r) {
     useStore.getState().go('mp')
   })
   useNet.setState({ snap: r.snapshot() })
+  showRoomInUrl(r.snapshot()?.code)
 }
 
 function drop() {
   if (room) { room.leave(); if (bus.room === room) bus.room = null }
   room = null
   useNet.setState({ snap: null })
+  showRoomInUrl(null)
 }
 
 if (typeof window !== 'undefined') window.addEventListener('pagehide', () => room?.unload())
