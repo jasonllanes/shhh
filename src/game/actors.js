@@ -171,10 +171,12 @@ export class MonsterActor {
     if (!this.frozen) this.gait += dt * (4.4 + 2.6 * this.rate) * (0.35 + this.moveK)
     const g = this.gait, mk = this.moveK
     // body: bob twice per stride, roll side to side, lean into a run; breathing when still
+    ov.steal += (tg.steal - ov.steal) * Math.min(1, dt * 14)            // the claw swipe: a lunge forward with the head thrust out
     const breathe = Math.sin((t + this.phase) * 2.2) * 0.012
     this.pivot.position.y = Math.abs(Math.sin(g)) * 0.06 * mk * this.sc + breathe * this.sc
     this.pivot.rotation.z = Math.sin(g) * 0.1 * mk + Math.sin((t + this.phase) * 1.1) * 0.015
-    this.pivot.rotation.x = this.run * 0.12 * mk - ov.fall * 1.4
+    this.pivot.rotation.x = this.run * 0.12 * mk - ov.fall * 1.4 + ov.steal * 0.42
+    this.pivot.position.z = ov.steal * 0.35 * this.sc
     this.model.position.y = this.baseY
     // limbs
     const b = this.bones

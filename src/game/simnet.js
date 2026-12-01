@@ -196,7 +196,7 @@ export const netMethods = {
       case 'elim': { const p = A(m.s); if (p) this.applyEliminate(p, m.why); break }
       case 'spot': { const t = A(m.s); if (t) this.applySpot(t); break }
       case 'end': this.applyEnd(m.winner, m.reason, m.title || undefined, m.winId); break
-      case 'hurt': { const a = A(m.s); if (a) this.applyHurt(a, m.hp); break }
+      case 'hurt': { const a = A(m.s); if (a) this.applyHurt(a, m.hp, m.by ? A(m.by) : null); break }
       case 'slow': { const a = A(m.s); if (a) this.applySlow(a); break }
       case 'own': this.netOwn(A(m.s), m.o, m.n); break
     }

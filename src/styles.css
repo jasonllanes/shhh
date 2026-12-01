@@ -774,3 +774,12 @@ body.touch .hud .prompt .pill { display: none; }
 .announce.big.bad span { color: #ffb3c1; }
 @keyframes announce-big { 0% { transform: translate(-50%, -50%) scale(0.4); opacity: 0; } 8% { transform: translate(-50%, -50%) scale(1.12); opacity: 1; } 15% { transform: translate(-50%, -50%) scale(1); } 86% { transform: translate(-50%, -50%) scale(1); opacity: 1; } 100% { transform: translate(-50%, -62%) scale(0.95); opacity: 0; } }
 body.touch .announce.big { top: 30%; font-size: 0.8em; }
+
+/* hit: red marks on the screen edge the blow came from (brightest on the side facing the attacker) */
+.hurt-edges { position: fixed; inset: 0; z-index: 9; pointer-events: none; }
+.hurt-edges .e { position: absolute; opacity: calc(var(--k) * 0.95); }
+.hurt-edges .e.top { left: 0; right: 0; top: 0; height: 26%; opacity: calc(var(--k) * var(--top)); background: linear-gradient(#e0102a, rgba(224, 16, 42, 0)); }
+.hurt-edges .e.bottom { left: 0; right: 0; bottom: 0; height: 26%; opacity: calc(var(--k) * var(--bottom)); background: linear-gradient(0deg, #e0102a, rgba(224, 16, 42, 0)); }
+.hurt-edges .e.left { top: 0; bottom: 0; left: 0; width: 18%; opacity: calc(var(--k) * var(--left)); background: linear-gradient(90deg, #e0102a, rgba(224, 16, 42, 0)); }
+.hurt-edges .e.right { top: 0; bottom: 0; right: 0; width: 18%; opacity: calc(var(--k) * var(--right)); background: linear-gradient(270deg, #e0102a, rgba(224, 16, 42, 0)); }
+.low-hp { }

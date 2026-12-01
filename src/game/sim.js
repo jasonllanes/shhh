@@ -12,7 +12,7 @@ import { buildHide, HIDE_KINDS } from './hides.js'
 import { netMethods } from './simnet.js'
 
 // ------------------------------------------------------------ tuning -------
-const WALK = 1.9, RUN = 4.8, NPC_RUN = 3.9
+const WALK = 1.9, RUN = 4.8, NPC_RUN = 3.9, CLAW_DMG = 25
 const VIEW_RANGE = 26, SPOT_RANGE = 24
 const STEAL_TIME = 4.2, STEAL_REACH = 2.7
 const FLASH_RANGE = 16, FLASH_TIME = 4.5                     // flashbang: how far it reaches, and for how long the officers are blind
@@ -144,7 +144,7 @@ export class Sim {
     this.mode = settings.mode || 'steal'                      // 'steal' | 'killer' | 'sanity'
     this.ghostCycles = 0; this.morphQ = null
     this.sanity = 0; this.ghostT = 0                         // sanity mode: the citizen's sanity (0-100) and the seconds of ghost time left
-    this.hurtT = 0
+    this.hurtT = 0; this.shake = 0; this.hurtDir = null
     this.dark = 0                                            // 0-1: how far the world has gone dark (Sanity Mode ghost time)
     this.taskCd = 0                                          // seconds before the next task / theft can be started
     this.puzzleOpen = false                                  // sanity mode: a task puzzle is on screen
@@ -769,19 +769,21 @@ export class Sim {
     for (const p of this.livePolice()) { if (p.hidden) continue; const d = dist(a, p); if (d < bd) { bd = d; best = p } }
     if (!best) {                                         // nobody in sight: whoever hid in a house gets hunted down at the door
       let door = null, dd = 1e9
-      for (const p of this.livePolice()) { if (!p.hidden || !p.hideDoor) continue; const d = Math.hypot(p.hideDoor.x - a.x, p.hideDoor.z - a.z); if (d < dd) { dd = d; door = p } }
+      for (const p of this.livePolice()) { const hs = this.hideSpotOf(p); if (!p.hidden || !hs) continue; const d = Math.hypot(hs.x - a.x, hs.z - a.z); if (d < dd) { dd = d; door = p } }
       if (!door) return false
       if (a.tb.mode !== 'blend' || a.tb.target) { this.abortThief(a, 1); a.tb.t = 0 }
       a.st = 'hunt'
       if (dd < 2.4) {
-        a.speed = 0; a.yaw = turnToward(a.yaw, Math.atan2(door.hideDoor.x - a.x, door.hideDoor.z - a.z), 8 * dt)
+        const hs = this.hideSpotOf(door)
+        a.speed = 0; a.yaw = turnToward(a.yaw, Math.atan2(hs.x - a.x, hs.z - a.z), 8 * dt)
         a.knock = (a.knock || 0) + dt; a.swipeT = 0.4; a.actor.target.steal = 1; a.stealing = true
         if (a.knock > 2.2) { a.knock = 0; a.stealing = false; a.actor.target.steal = 0; this.expel(door) }
         return true
       }
       a.knock = 0; a.stealing = false; a.actor.target.steal = 0
       a.chase = (a.chase || 0) - dt
-      if (a.chase <= 0 || !a.path.length) { a.chase = 0.8; this.setPath(a, door.hideDoor.x, door.hideDoor.z + 0.6, false, 1.5) }
+      const hs2 = this.hideSpotOf(door)
+      if (a.chase <= 0 || !a.path.length) { a.chase = 0.8; this.setPath(a, hs2.x, hs2.z + 0.6, false, 1.5) }
       this.follow(a, dt, 4.4)
       return true
     }
@@ -790,9 +792,8 @@ export class Sim {
     a.st = 'hunt'; a.hitCd = Math.max(0, (a.hitCd || 0) - dt)
     if (bd < 1.8) {
       a.speed = 0; a.yaw = turnToward(a.yaw, Math.atan2(best.x - a.x, best.z - a.z), 10 * dt)
-      a.stealing = a.hitCd > 2.55; a.actor.target.steal = a.stealing ? 1 : 0
-      if (a.hitCd <= 0 && this.wantsCine(a, best)) { a.hitCd = 3; this.beginCine(a, best, 'claw'); return true }
-      if (a.hitCd <= 0) { a.hitCd = 3; this.fx.burst(best.x, 1.2, best.z, '#c9a0ff', 14, 3); this.fx.ring(a.x + Math.sin(a.yaw) * 1.2, a.z + Math.cos(a.yaw) * 1.2, '#b66bff', 2.2, 0.35); this.eliminatePolice(best, 'killed') }
+      a.stealing = a.hitCd > 1.25; a.actor.target.steal = a.stealing ? 1 : 0
+      if (a.hitCd <= 0) { a.hitCd = 1.7; this.fx.ring(a.x + Math.sin(a.yaw) * 1.2, a.z + Math.cos(a.yaw) * 1.2, '#b66bff', 2.2, 0.35); this.hitCitizen(best, a) }
       return true
     }
     a.chase = (a.chase || 0) - dt
@@ -902,30 +903,34 @@ export class Sim {
     for (const g of this.agents) { if (g.kind !== 'thief' || !g.alive || g.caught || g.hidden) continue; const d = dist(a, g); if (d < bd) { bd = d; best = g } }
     return best
   }
-  // ghost time: get away from the monsters, preferably into a house
+  // ghost time: get away from the monsters, preferably into a hiding spot (a locker, keg or crate; failing those, a house)
   citizenFlee(a, dt) {
     const pb = a.pb
     if (a.hidden) { a.speed = 0; pb.mode = 'hide'; return true }
     if (pb.mode !== 'flee') { this.releaseTask(a); this.clearPose(a); pb.mode = 'flee'; pb.hideSpot = null; pb.fleeT = 0; pb.wp = false }
     const g = this.nearestGhost(a)
+    const gd = g ? dist(a, g) : 99
+    const panic = (pb.panic || 0) > this.time || gd < 7
     pb.fleeT -= dt
     if (pb.fleeT <= 0) {
-      pb.fleeT = 0.7
+      pb.fleeT = gd < 7 ? 0.3 : 0.7                                                  // (a monster close by: keep re-planning, dodge)
       let spot = pb.hideSpot
-      if (!spot || !g || Math.hypot(spot.x - g.x, spot.z - g.z) < 3) {
+      if (!spot || !g || Math.hypot(spot.x - g.x, spot.z - g.z) < 3 || (spot.id !== undefined && this.hideTaken(spot, a))) {
         spot = null
         let bs = 1e9
-        for (const q of world.posts) {
-          if (q.kind !== 'visit' || (pb.avoid && Math.hypot(q.x - pb.avoid.x, q.z - pb.avoid.z) < 3)) continue
+        const spots = this.hides?.length ? this.hides : world.posts.filter((q) => q.kind === 'visit')
+        for (const q of spots) {
+          if (pb.avoid && Math.hypot(q.x - pb.avoid.x, q.z - pb.avoid.z) < 3) continue
+          if (this.hides?.length && this.hideTaken(q, a)) continue
           const mine = Math.hypot(q.x - a.x, q.z - a.z), theirs = g ? Math.hypot(q.x - g.x, q.z - g.z) : 99
-          if (mine > 55 || theirs < mine * 0.9) continue                            // a house the monster would reach first is no good
+          if (mine > 60 || theirs < mine * 0.9) continue                            // a spot the monster would reach first is no good
           const sc = mine - theirs * 0.2
           if (sc < bs) { bs = sc; spot = q }
         }
         pb.hideSpot = spot
         if (spot) this.setPath(a, spot.x, spot.z, !isFree(spot.x, spot.z), 0.4)
       }
-      if (!spot) {                                                                   // no house to hide in: keep running away from the nearest monster
+      if (!spot) {                                                                   // nothing to hide in: keep running away from the nearest monster
         let best = null, bs = -1e9
         for (const q of world.posts) {
           if (q.kind === 'visit') continue
@@ -937,11 +942,12 @@ export class Sim {
         if (best) this.setPath(a, best.x + rand(-1.5, 1.5), best.z + rand(-1.5, 1.5), false, 1.2)
       }
     }
-    const arrived = this.follow(a, dt, RUN - 0.8)
+    const arrived = this.follow(a, dt, panic ? RUN - 0.2 : RUN - 0.8)
     if (a.aborted) { a.aborted = false; pb.fleeT = 0 }
     const sp = pb.hideSpot
-    if (sp && (arrived || Math.hypot(sp.x - a.x, sp.z - a.z) < 1.0)) {              // inside: out of sight until the ghost time passes
+    if (sp && (arrived || Math.hypot(sp.x - a.x, sp.z - a.z) < 1.0)) {              // in: out of sight until the ghost time passes (a monster at the door can flush them out)
       a.hidden = true; a.actor.root.visible = false; a.speed = 0; a.path = []
+      a.x = sp.x; a.z = sp.z
       a.hideDoor = { x: sp.x, z: sp.z }; pb.mode = 'hide'
       this.fx.burst(a.x, 1.1, a.z, '#ffffff', 6, 1.6, 0.8)
     }
@@ -1117,7 +1123,7 @@ export class Sim {
   // Steal Mode: the last officer shoots a villager ('wrong') or any officer shoots the last free thief ('catch').
   // Serial Killer Mode: the stab that leaves one player standing ('stab'). Sanity Mode: a monster claws the last citizen ('claw').
   // The host decides and tells everybody ('cine'); every screen then plays the same scene, and the host applies the outcome when it ends.
-  wantsCine(a, v) {
+  wantsCine(a, v, dmg = 0) {
     if (this.demo || this.cine || this.status !== 'playing' || (this.net && !this.isAuth) || !a || !v || !a.alive) return null
     if (this.mode === 'steal') {
       if (a.kind !== 'police') return null
@@ -1126,7 +1132,7 @@ export class Sim {
     } else if (this.mode === 'killer') {
       if (a.kind === 'thief' && v.kind === 'thief' && !v.caught && v.alive && this.freeThieves().length === 2) return 'stab'
     } else if (this.mode === 'sanity') {
-      if (a.kind === 'thief' && v.kind === 'police' && v.alive && this.ghostT > 0 && this.livePolice().length === 1) return 'claw'
+      if (a.kind === 'thief' && v.kind === 'police' && v.alive && this.ghostT > 0 && this.livePolice().length === 1 && (v.hp ?? 100) - dmg <= 0) return 'claw'
     }
     return null
   }
@@ -1248,7 +1254,7 @@ export class Sim {
 
   // Sanity Mode, ghost time: a swipe of the claws. Whoever is in front of you (within reach) is hit; a citizen hiding in a house is chased out by it
   claw(a) {
-    this.fireCd = 0.75; a.swipeT = 0.42
+    this.fireCd = 0.9; a.swipeT = 0.42
     const dir = a.human ? this.cam.yaw : a.yaw
     this.fx.burst(a.x + Math.sin(dir) * 1.5, 1.3, a.z + Math.cos(dir) * 1.5, '#d9a7ff', 10, 2.6, 1.1)
     this.fx.ring(a.x + Math.sin(dir) * 1.2, a.z + Math.cos(dir) * 1.2, '#b66bff', 2.2, 0.35)
@@ -1264,16 +1270,14 @@ export class Sim {
       if (d >= bd || (d > 1.2 && Math.abs(wrap(Math.atan2(x.x - a.x, x.z - a.z) - dir)) > 1.25)) continue
       bd = d; best = x
     }
-    if (best) {
-      const k = this.wantsCine(a, best)
-      if (k) { this.beginCine(a, best, k); return }
-      this.fx.burst(best.x, 1.2, best.z, '#c9a0ff', 16, 3.2); this.eliminatePolice(best, 'killed'); return
-    }
-    for (const x of this.livePolice()) if (x.hidden && x.hideDoor && Math.hypot(x.hideDoor.x - a.x, x.hideDoor.z - a.z) < 3.2) this.expel(x)       // scratching at the door flushes the citizen out
+    if (best) { this.hitCitizen(best, a); return }
+    for (const x of this.livePolice()) { const d = this.hideSpotOf(x); if (x.hidden && d && Math.hypot(d.x - a.x, d.z - a.z) < 3.2) this.expel(x) }       // scratching at the hiding place flushes the citizen out
   }
-  // a citizen hiding inside a house is driven out onto the doorstep
+  hideSpotOf(p) { return p.hideDoor || (p.hideIn ? { x: p.hideIn.x, z: p.hideIn.z } : null) }
+  // a citizen hiding in a locker, keg or crate (or a house) is driven out
   expel(p) {
     if (!p.hidden) return
+    if (p.hideIn) { this.exitHide(p, 'The monster found you!'); this.hurtFx(null); return }
     const d = p.hideDoor
     p.hidden = false; p.actor.root.visible = true
     if (d) { p.x = d.x + rand(-0.5, 0.5); p.z = d.z + rand(-0.5, 0.5) }
@@ -1308,10 +1312,32 @@ export class Sim {
     this.applyHurt(t, t.hp)
     if (t.hp <= 0) this.catchThief(t, by, 'stab')
   }
-  applyHurt(t, hp) {
-    t.hp = hp
+  applyHurt(t, hp, by) {
+    t.hp = hp; t.lastHit = this.time
     this.bloodHit(t, false)
-    if (t.human) { this.hurtT = 0.7; sfx.gasp() }
+    if (t.human) { this.hurtT = 0.7; sfx.gasp(); this.hurtFx(by) }
+  }
+  // the screen shakes, the phone buzzes and a red mark shows on the side the blow came from
+  hurtFx(by) {
+    const h = this.human
+    if (!h) return
+    this.shake = 1; this.hurtT = 1.3
+    this.hurtDir = by ? wrap(Math.atan2(by.x - h.x, by.z - h.z) - this.cam.yaw) : null
+    try { navigator.vibrate?.([70, 40, 110]) } catch { /* not supported */ }
+  }
+  // Sanity Mode: a monster's claw takes a slice off the citizen's health (which grows back); the last slice is the finishing blow
+  hitCitizen(p, by, dmg = CLAW_DMG) {
+    if (!p.alive) return
+    if ((p.hp ?? 100) - dmg <= 0) {
+      const k = this.wantsCine(by, p, dmg)
+      if (k) { this.beginCine(by, p, k); return }
+      this.fx.burst(p.x, 1.2, p.z, '#c9a0ff', 16, 3.2); this.eliminatePolice(p, 'killed'); return
+    }
+    p.hp = Math.max(1, (p.hp ?? 100) - dmg)
+    this.netEmit({ k: 'hurt', s: p.id, hp: p.hp, by: by.id })
+    this.fx.burst(p.x, 1.2, p.z, '#c9a0ff', 12, 3)
+    this.applyHurt(p, p.hp, by)
+    if (p.pb) { p.pb.panic = this.time + 3; this.releaseTask(p) }
   }
 
   // a character (not a villager) was hit
@@ -2241,7 +2267,7 @@ export class Sim {
     if (this.morphQ && (this.morphQ.t -= dt) <= 0) { const q = this.morphQ; this.morphQ = null; this.morphGhosts(q.on) }
     this.dark += ((this.mode === 'sanity' && this.ghostT > 0 ? 1 : 0) - this.dark) * Math.min(1, dt * 1.5)
     if (this.hurtT > 0) this.hurtT -= dt
-    for (const t of this.agents) { if (t.spotted > 0) t.spotted -= dt; if (t.slowT > 0) t.slowT -= dt; if (t.blindT > 0) t.blindT -= dt; if (t.hitT > 0) t.hitT -= dt; if (t.fallAt && this.time >= t.fallAt) { t.fallAt = 0; t.actor.target.fall = 1 } }
+    for (const t of this.agents) { if (t.spotted > 0) t.spotted -= dt; if (t.slowT > 0) t.slowT -= dt; if (t.blindT > 0) t.blindT -= dt; if (t.hitT > 0) t.hitT -= dt; if (this.mode === 'sanity' && t.kind === 'police' && t.alive && (t.hp ?? 100) < 100 && this.time - (t.lastHit ?? -99) > 2.5) t.hp = Math.min(100, t.hp + 9 * dt); if (t.fallAt && this.time >= t.fallAt) { t.fallAt = 0; t.actor.target.fall = 1 } }
     if (this.mode === 'sanity' && !this.demo) { if (this.isAuth) { if (playing) this.sanityTick(dt) } else if (this.ghostT > 0) this.ghostT = Math.max(0, this.ghostT - dt) }
     for (let i = this.alerts.length - 1; i >= 0; i--) {
       const al = this.alerts[i]; al.t -= dt
@@ -2258,7 +2284,6 @@ export class Sim {
     this.updateBlood(dt)
     this.updateMarkers(dt)
     this.updateGhostGlow()
-    this.updateMonsterAura()
     if (this.reveal) this.updateReveal(dt)
     this.fx.update(dt)
     this.updateCamera(dt)
@@ -2442,19 +2467,6 @@ export class Sim {
     for (const m of this.ghostMats.values()) m.emissiveIntensity = 0.1 + 1.5 * strong
   }
 
-  // monsters: a dark violet haze around every ghost while the sanity is full
-  updateMonsterAura() {
-    for (const a of this.agents) {
-      if (a.kind !== 'thief') continue
-      const on = this.mode === 'sanity' && this.ghostT > 0 && a.alive && !a.caught && !a.hidden
-      if (on && !a.maura) {
-        a.maura = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.7, 3.0, 16, 1, true), new THREE.MeshBasicMaterial({ color: '#8a3dff', transparent: true, opacity: 0.28, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }))
-        this.agentsGroup.add(a.maura)
-      } else if (!on && a.maura) { this.agentsGroup.remove(a.maura); a.maura.geometry.dispose(); a.maura.material.dispose(); a.maura = null }
-      if (a.maura) { a.maura.position.set(a.x, groundHeight(a.x, a.z) + 1.5, a.z); a.maura.material.opacity = 0.22 + 0.12 * Math.sin(this.time * 6 + a.id) }
-    }
-  }
-
   updateMarkers(dt) {
     const h = this.human
     for (const a of this.agents) {
@@ -2595,6 +2607,12 @@ export class Sim {
     this.camera = camera
     camera.position.copy(this.cam.pos)
     camera.lookAt(this.cam.look)
+    if (this.shake > 0) {                                           // hit: the picture rattles for a moment
+      const k = this.shake * this.shake * 0.16
+      camera.position.x += (Math.random() - 0.5) * k; camera.position.y += (Math.random() - 0.5) * k * 0.7; camera.position.z += (Math.random() - 0.5) * k
+      camera.rotateZ((Math.random() - 0.5) * k * 0.18)
+      this.shake = Math.max(0, this.shake - dt * 2.6)
+    }
     if (camera.fov !== this.cam.fov) { camera.fov = this.cam.fov; camera.updateProjectionMatrix() }
     camera.updateMatrixWorld()
     const vm = this.viewmodel
@@ -2708,7 +2726,7 @@ export class Sim {
       ghostView: this.spectating ? this.gm : null,
       players: this.net ? this.netPlayers() : null,
       team: this.mode === 'killer' || !h ? null : this.agents.filter((a) => a.kind === h.kind && a.kind !== 'npc').map((a) => ({ id: a.id, name: a.human || a === this.me ? 'You' : a.name, out: !!(a.caught || !a.alive) })),
-      hp: h ? h.hp : 100, hurt: this.hurtT > 0,
+      hp: h ? h.hp : 100, hurt: this.hurtT > 0, hurtK: Math.min(1, this.hurtT / 1.3), hurtDir: this.hurtDir ?? null,
       prompt: this.prompt,
       stealP: h?.kind === 'thief' ? h.stealP : 0,
       heat: this.heat,
