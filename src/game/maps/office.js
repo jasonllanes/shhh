@@ -56,7 +56,9 @@ export function buildOfficeMap({ world, box, doorBox, post, seed }) {
   }
   const scaleOf = (key) => (key.startsWith('off/') ? S : 1)
   // is a spot in front of a door? Solid furniture is never placed there, so every doorway stays walkable
+  const GATE_PTS = [[X0 + 0.3, 0.2], [X1 - 0.3, 0.2]]                // the hall's two end doors (villagers leave by one and come in by the other)
   const inLane = (x, z, r) => {
+    for (const [gx, gz] of GATE_PTS) if (Math.hypot(x - gx, z - gz) < 3.4 + r) return true
     for (const d of world.doors) {
       const dx = x - d.x, dz = z - d.z, cs = Math.cos(d.yaw), sn = Math.sin(d.yaw)
       const lx = dx * cs - dz * sn, lz = dx * sn + dz * cs
@@ -112,6 +114,10 @@ export function buildOfficeMap({ world, box, doorBox, post, seed }) {
     const h = m.size[1] * s
     const off = 0.15 + 0.03
     const base = { y: y - h / 2, col: false, pal: o.pal }
+    // nothing hangs beside a doorway (TVs, clocks and pictures stay off the wall where a door is)
+    const hw = ((m.bb[2] - m.bb[0]) * s) / 2
+    const [px, pz] = wall === 'N' ? [t, room.z0 + off] : wall === 'S' ? [t, room.z1 - off] : wall === 'W' ? [room.x0 + off, t] : [room.x1 - off, t]
+    if (inLane(px, pz, hw)) return { blocked: true }
     if (wall === 'N') return put(key, t, room.z0 + off, 0, base)
     if (wall === 'S') return put(key, t, room.z1 - off, Math.PI, base)
     if (wall === 'W') return put(key, room.x0 + off, t, Math.PI / 2, base)
@@ -265,10 +271,11 @@ export function buildOfficeMap({ world, box, doorBox, post, seed }) {
   for (const [x, z] of [[-29, -6.6], [29, -6.6], [-29, 6.6], [29, 6.6]]) { put(pick(['off/Nature_Deco_Bamboo1', 'off/Nature_Deco', 'off/TrashBin']), x, z, 0) }
   // a water cooler / coffee corner on the east and west ends
   for (const sx of [-1, 1]) {
-    put('off/Counter_Unit_A', sx * 28.6, 0, sx > 0 ? -Math.PI / 2 : Math.PI / 2, { pal: 4 })
-    item('off/CoffeeMachine', sx * 28.9, 0, 0.95 * S, sx > 0 ? -Math.PI / 2 : Math.PI / 2)
-    post({ kind: 'browse', x: sx * 27.3, z: 0, yaw: sx > 0 ? Math.PI / 2 : -Math.PI / 2, zone: hallZone, dur: [5, 10] })
-    post({ kind: 'chat', x: sx * 26.6, z: 1.3, yaw: sx > 0 ? Math.PI / 2 : -Math.PI / 2, zone: hallZone, dur: [6, 14] })
+    const cz = -sx * 4.8                                              // (off to one side: the end doors are in the middle of these walls)
+    put('off/Counter_Unit_A', sx * 28.6, cz, sx > 0 ? -Math.PI / 2 : Math.PI / 2, { pal: 4 })
+    item('off/CoffeeMachine', sx * 28.9, cz, 0.95 * S, sx > 0 ? -Math.PI / 2 : Math.PI / 2)
+    post({ kind: 'browse', x: sx * 27.3, z: cz, yaw: sx > 0 ? Math.PI / 2 : -Math.PI / 2, zone: hallZone, dur: [5, 10] })
+    post({ kind: 'chat', x: sx * 26.6, z: cz + 1.3, yaw: sx > 0 ? Math.PI / 2 : -Math.PI / 2, zone: hallZone, dur: [6, 14] })
   }
   post({ kind: 'sweep', x: -2, z: 0.2, yaw: 0.4, zone: hallZone, dur: [6, 12] }); post({ kind: 'sweep', x: 14, z: 0.4, yaw: 2, zone: hallZone, dur: [6, 12] })
 
@@ -425,6 +432,41 @@ export function buildOfficeMap({ world, box, doorBox, post, seed }) {
     post({ kind: 'sweep', x: room.cx + R(-2, 2), z: room.cz + R(-1.5, 1.5), yaw: R(0, 6.28), zone, dur: [6, 12] })
     void doorWall
   }
+
+  // ------------------------------------------------------- extra props ----
+  // more things to fill the place: shelves and cabinets against the walls, plants, lamps, bins and boxes in the corners.
+  // Anything solid keeps off the doorways (put() checks the lanes) and off what is already standing there.
+  const clearAt = (x, z, r) => occ.every((q) => Math.hypot(q.x - x, q.z - z) > q.r + r + 0.35)
+  const WALL_KINDS = ['off/FileCabinet_Tall', 'off/Bookshelf', 'off/Shelf_Unit', 'off/FileCabinet_Low', 'off/Bookshelf', 'off/WhiteBoard_Stand', 'off/Alcohol_Dispenser']
+  const FLOOR_KINDS = ['off/Nature_Deco', 'off/Nature_Deco_2', 'off/Nature_Deco_Small', 'off/Office_Deco', 'off/Lamp_1', 'off/TrashBin', 'off/Box_A', 'off/Box_B', 'off/Fan_Small', 'off/Nature_Deco_3', 'off/Table_Box']
+  function addExtras(box2, nWall, nFloor, zone, pal) {
+    let placed = 0
+    for (let tries = 0; tries < nWall * 14 && placed < nWall; tries++) {
+      const wall = pick(['N', 'S', 'W', 'E'])
+      const key = pick(WALL_KINDS)
+      const horiz = wall === 'N' || wall === 'S'
+      const t = horiz ? R(box2.x0 + 1.4, box2.x1 - 1.4) : R(box2.z0 + 1.4, box2.z1 - 1.4)
+      const m = meta(key), s = scaleOf(key), d = (m.bb[3] - m.bb[1]) * s, w = (m.bb[2] - m.bb[0]) * s
+      const off = 0.43 + d / 2
+      const px = horiz ? t : wall === 'W' ? box2.x0 + off : box2.x1 - off
+      const pz = horiz ? (wall === 'N' ? box2.z0 + off : box2.z1 - off) : t
+      if (!clearAt(px, pz, Math.max(w, d) * 0.5)) continue
+      const r = wallItem(key, box2, wall, t, { pal: pal || 1 + Math.floor(rnd() * 4), low: m.size[1] * s < 1.3 })
+      if (!r.blocked) placed++
+    }
+    placed = 0
+    for (let tries = 0; tries < nFloor * 14 && placed < nFloor; tries++) {
+      const nearWall = rnd() < 0.7
+      const x = nearWall ? (rnd() < 0.5 ? box2.x0 + R(0.8, 1.6) : box2.x1 - R(0.8, 1.6)) : R(box2.x0 + 1.5, box2.x1 - 1.5)
+      const z = nearWall && rnd() < 0.5 ? (rnd() < 0.5 ? box2.z0 + R(0.8, 1.6) : box2.z1 - R(0.8, 1.6)) : R(box2.z0 + 1.2, box2.z1 - 1.2)
+      if (!clearAt(x, z, 0.5)) continue
+      const r = put(pick(FLOOR_KINDS), x, z, R(0, 6.28), { pal: pal || 4 })
+      if (!r.blocked) placed++
+    }
+    void zone
+  }
+  addExtras({ x0: X0, x1: X1, z0: HALL_N, z1: HALL_S }, 12, 16, hallZone, 4)
+  for (const room of rooms) addExtras(room, 3, 5, room.name, room.pal)
 
   world.zones = [{ name: hallZone, x: 0, z: 0 }, { name: atrium, x: 0, z: 0.5 }, ...rooms.map((q) => ({ name: q.name, x: q.cx, z: q.cz }))]
   const walkable = (x, z) => x > X0 + 0.45 && x < X1 - 0.45 && z > Z0 + 0.45 && z < Z1 - 0.45

@@ -410,11 +410,11 @@ export class Sim {
   // (Sanity Mode: the citizen carries no weapon at all; only the ghosts can fire, and only in ghost time)
   // Sanity Mode, ghost time: a ghost turns into a monster and can do one thing only: claw at the citizen
   isMonster(a) { return this.mode === 'sanity' && this.ghostT > 0 && a.kind === 'thief' }
-  canKill(a) { if (this.mode === 'killer') return a.kind === 'thief'; if (this.mode === 'sanity') return a.kind === 'thief' && this.ghostT > 0; return a.kind === 'police' }
+  canKill(a) { if (this.mode === 'killer') return a.kind === 'thief'; if (this.mode === 'sanity') return a.kind === 'thief' ? this.ghostT > 0 : true; return a.kind === 'police' }
   shootable(p, x) {
     if (x === p || x.hidden || x.caught || (x.kind !== 'thief' && !x.alive)) return false
     if (this.mode === 'killer') return true
-    if (p.kind === 'police') return this.mode !== 'sanity' && x.kind !== 'police'
+    if (p.kind === 'police') return x.kind !== 'police'
     return x.kind === 'police'                                // a ghost only goes for the citizen
   }
 
@@ -1513,7 +1513,7 @@ export class Sim {
     }
     const sanity = this.mode === 'sanity'
     // the big centre-screen call-out: "The Police busted a thief!" (who did it and who it was goes in the small line)
-    this.announce(`The Police busted ${me ? 'you' : sanity ? 'a ghost' : 'a thief'}!`,
+    this.announce(`The ${sanity ? 'Citizen' : 'Police'} busted ${me ? 'you' : sanity ? 'a ghost' : 'a thief'}!`,
       `${bn} ${how === 'witness' ? 'caught' : 'shot'} ${tn}${how === 'witness' ? ' red-handed' : ''} · ${this.toGo()}`, me ? 'bad' : 'good', 'sword', true)
   }
 
@@ -2449,7 +2449,7 @@ export class Sim {
 
   // Sanity Mode, the citizen's point of view: every ghost body blinks and glows red, so you can see them and keep away
   updateGhostGlow() {
-    const on = this.mode === 'sanity' && this.human?.kind === 'police' && !this.reveal && !this.demo
+    const on = this.mode === 'sanity' && this.ghostT > 0 && this.human?.kind === 'police' && !this.reveal && !this.demo        // (the ghosts only show themselves once the sanity bar is full)
     const blink = 0.5 + 0.5 * Math.sin(this.time * 7.5)
     const strong = Math.pow(blink, 1.4)
     for (const a of this.agents) {
@@ -2487,7 +2487,7 @@ export class Sim {
       let want = null
       if (h && a.alive && !a.caught && !a.hidden) {
         if (a === h && !this.spectating) want = this.view === 'fps' && this.status === 'playing' ? null : '#ffd23f'
-        else if (this.mode === 'sanity' && a.kind === 'thief' && h.kind === 'police') want = '#ff2d2d'
+        else if (this.mode === 'sanity' && a.kind === 'thief' && h.kind === 'police') want = this.ghostT > 0 ? '#ff2d2d' : null
         else if (this.mode === 'sanity' && this.ghostT > 0 && a.kind === 'thief') want = '#c9a0ff'
         else if (a.kind === h.kind && a.kind !== 'npc' && this.mode !== 'killer') want = a.kind === 'thief' ? '#ff6fa5' : '#5fa8ff'
         else if (a.spotted > 0 && h.kind === 'police') want = '#ff3355'

@@ -81,9 +81,9 @@ export const TOUCH = [
   { id: 'fire', label: 'Shoot', icon: '🎯', hint: 'Shoot / stab', x: 76.5, y: 74, who: 'police', page: 'play' },
   { id: 'talk', label: 'Talk', icon: '💬', hint: 'Talk to a villager', x: 76.5, y: 74, who: 'thief', page: 'play' },
   { id: 'aim', label: 'Aim', icon: '🔍', hint: 'Scope in', x: 79, y: 52, size: 'small', who: 'police', page: 'play' },
-  { id: 'flash', label: 'Flash', icon: '💥', hint: 'Flashbang: blinds the police', x: 79, y: 52, size: 'small', skill: true, who: 'skill', page: 'play' },
+  { id: 'flash', label: 'Flash', icon: '💥', hint: 'Flashbang: blinds the police', x: 79, y: 52, size: 'small', skill: true, who: 'skill', alt: { x: 66, y: 66 }, page: 'play' },
   { id: 'carry', label: 'Carry', icon: '🧺', hint: 'Basket / broom', x: 87, y: 40, size: 'small', who: 'police', page: 'play' },
-  { id: 'swap', label: 'Look', icon: '🎭', hint: 'Switch to another look', x: 87, y: 40, size: 'small', skill: true, who: 'skill', page: 'play' },
+  { id: 'swap', label: 'Look', icon: '🎭', hint: 'Switch to another look', x: 87, y: 40, size: 'small', skill: true, who: 'skill', alt: { x: 66, y: 46 }, page: 'play' },
   { id: 'sit', label: 'Sit', icon: '🪑', hint: 'Sit / stand up', x: 79, y: 88, size: 'small', who: 'all', page: 'play' },
   { id: 'carry2', label: 'Carry', icon: '🧺', hint: 'Basket / broom', x: 66, y: 86, size: 'small', who: 'thief', page: 'play', act: 'carry' },
   { id: 'run', label: 'Run', icon: '💨', hint: 'Tap to switch between walking and running', x: 29, y: 84, who: 'all', page: 'play', toggle: true },
@@ -122,8 +122,9 @@ export const scaleOf = (id, l = layout) => (l.scales && l.scales[id]) || 1
 export const SIZE = { s: 0.82, m: 1, l: 1.22 }
 export const LOOK = { s: 0.7, m: 1, l: 1.5 }
 // where a button is right now (a dragged position wins; the left-handed layout mirrors the defaults)
-export function placeOf(c, l = layout) {
+export function placeOf(c, l = layout, useAlt = false) {
   const mine = l.custom[c.id]
   if (mine) return mine
-  return { x: l.hand === 'left' ? 100 - c.x : c.x, y: c.y }
+  const b = useAlt && c.alt ? c.alt : c                          // (the citizen in Sanity Mode has the aim and carry buttons too, so its skills sit elsewhere)
+  return { x: l.hand === 'left' ? 100 - b.x : b.x, y: b.y }
 }
