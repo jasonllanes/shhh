@@ -1369,7 +1369,7 @@ export class Sim {
     setDark(on)
     if (on) this.ghostCycles++
     this.thunder(); this.morphQ = { t: 0.16, on }                  // the swap happens while the screen is white: nobody sees who becomes what
-    if (on) { sfx.alert(); this.toast(this.human?.kind === 'thief' ? 'MONSTER TIME! Claw the citizen — click / Claw is all you can do!' : 'GHOST TIME! Run and hide until it passes!', 'bad', 'warningCircle') }
+    if (on) { sfx.alert(); this.toast(this.human?.kind === 'thief' ? (input.touch ? 'MONSTER TIME! Tap Claw to strike the citizen — it is all you can do!' : 'MONSTER TIME! Claw the citizen — click / Claw is all you can do!') : 'GHOST TIME! Run and hide until it passes!', 'bad', 'warningCircle') }
     else this.toast('The ghosts fade back into villagers.', 'good', 'warningCircle')
   }
   sanityTick(dt) {

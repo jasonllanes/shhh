@@ -275,7 +275,7 @@ export function Hud() {
               </div>
               <div className="setting" style={{ marginTop: '0.5em' }}>
                 <Icon name="sword" className="ic" />
-                <div><div className="nm">Tap to scope</div><div className="ds">Off: hold right-click to aim</div></div>
+                <div><div className="nm">Tap to scope</div><div className="ds">{touch ? 'Off: hold the Aim button to aim' : 'Off: hold right-click to aim'}</div></div>
                 <Toggle value={aimMode !== 'hold'} onChange={(v) => { setSettings({ aimMode: v ? 'tap' : 'hold' }); if (bus.sim) { bus.sim.aimMode = v ? 'tap' : 'hold'; bus.sim.scoped = false } }} />
               </div>
             </div>

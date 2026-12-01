@@ -5,6 +5,12 @@ import { sfx, unlockAudio, startMusic } from '../game/sfx.js'
 import { requestLock, input } from '../game/input.js'
 import { useWorkshop, mapCards } from '../game/workshop.js'
 import { workshopUnlocked, checkWorkshopPassword } from '../game/workshopAuth.js'
+import { useControlMode } from '../game/controls.js'
+
+// On a touch screen there are no keys: hints name the on-screen buttons instead
+const TOUCH_NAME = { E: 'Use', Q: 'Talk', C: 'Sit', V: 'View', Tab: 'Next' }
+const K = ({ k, touch }) => (touch ? <b>{TOUCH_NAME[k] || k}</b> : <kbd>{k}</kbd>)
+export const noKeys = (text) => text.replace(/hold Q/g, 'hold Talk').replace(/with V\b/g, 'with the View button').replace(/right-click/g, 'the Aim button')
 
 // The round "Shhh" badge (Assets/Images/Logo.webp, cropped to a circle)
 const Logo = ({ className = '' }) => <img src={asset('logo.png')} className={`logo-img ${className}`} alt="Shhh" draggable={false} />
@@ -155,6 +161,7 @@ export function Setting({ icon, name, desc, children }) {
 
 export function Lobby() {
   const { settings: s, setSettings, go, start } = useStore()
+  const touch = useControlMode() === 'touch'
   const role = s.role
   const cards = mapCards(useWorkshop((st) => st.maps))
   const slots = useMemo(() => {
@@ -186,7 +193,7 @@ export function Lobby() {
                 ))}
               </div>
               <div className="role-desc paper">{s.mode === 'killer' ? 'You are one of the players — find out who is racing you, and take them out.' : ROLES[role].desc}</div>
-              <div className="role-tip"><Icon name="energy" /><span><b>Tip:</b> {ROLES[role].tip}</span></div>
+              <div className="role-tip"><Icon name="energy" /><span><b>Tip:</b> {touch ? noKeys(ROLES[role].tip) : ROLES[role].tip}</span></div>
               <h3 className="col-h"><Icon name="mail" /> Players ({slots.length})</h3>
               <div className="slots">
                 {slots.map((p, i) => (
@@ -228,7 +235,7 @@ export function Lobby() {
                   </button>
                 ))}
               </div>
-              <Setting icon="sword" name="Tap to scope" desc="Off: hold right-click to aim"><Toggle value={s.aimMode !== 'hold'} onChange={(v) => setSettings({ aimMode: v ? 'tap' : 'hold' })} /></Setting>
+              <Setting icon="sword" name="Tap to scope" desc={touch ? 'Off: hold the Aim button to aim' : 'Off: hold right-click to aim'}><Toggle value={s.aimMode !== 'hold'} onChange={(v) => setSettings({ aimMode: v ? 'tap' : 'hold' })} /></Setting>
               <h3 className="col-h" style={{ marginTop: '0.9em' }}><Icon name="settings" /> Rules</h3>
               <Setting icon="key" name={s.mode === 'killer' ? 'Players' : s.mode === 'sanity' ? 'Ghosts' : 'Thieves'} desc={s.mode === 'killer' ? 'You and the bots' : 'Team up'}><Stepper value={Math.max(s.mode === 'killer' ? 2 : 1, s.thieves)} min={s.mode === 'killer' ? 2 : 1} max={8} onChange={(v) => setSettings({ thieves: v })} /></Setting>
               {s.mode !== 'killer' && <Setting icon="armor" name={s.mode === 'sanity' ? 'Citizens' : 'Police'} desc="Officers on patrol"><Stepper value={s.police} min={1} max={4} onChange={(v) => setSettings({ police: v })} /></Setting>}
@@ -254,6 +261,7 @@ export function Lobby() {
 
 export function Help() {
   const setHelp = useStore((s) => s.setHelp)
+  const touch = useControlMode() === 'touch'
   return (
     <div className="modal-wrap" onClick={() => setHelp(false)}>
       <div className="help notebook" onClick={(e) => e.stopPropagation()}>
@@ -262,26 +270,39 @@ export function Help() {
           <div className="paper">
             <h3><Icon name="key" /> If you’re the Thief</h3>
             <ul>
-              <li>Walk up to treasure (they sparkle!) and <b>hold <kbd>E</kbd></b> to steal it.</li>
+              <li>Walk up to treasure (they sparkle!) and <b>hold <K k="E" touch={touch} /></b> to steal it.</li>
               <li>Steal enough and you win — before the timer runs out.</li>
               <li>If an officer <b>sees you stealing</b>, it’s game over. Check where they’re looking!</li>
-              <li>Running looks suspicious. Hold <kbd>Q</kbd> to chat or press <kbd>C</kbd> to sit — look at a chair, bench or log (it lights up) and press <kbd>C</kbd>: you walk over and sit. Villagers do it all the time, so it calms suspicion.</li>
-              <li>Press <kbd>E</kbd> at a door to open it — there’s treasure inside the houses!</li>
+              <li>Running looks suspicious. {touch ? <>Hold <K k="Q" touch /> to chat or tap <K k="C" touch /> to sit — stand near a chair, bench or log (a Sit prompt appears) and tap it: you walk over and sit.</> : <>Hold <kbd>Q</kbd> to chat or press <kbd>C</kbd> to sit — look at a chair, bench or log (it lights up) and press <kbd>C</kbd>: you walk over and sit.</>} Villagers do it all the time, so it calms suspicion.</li>
+              <li>{touch ? <>Tap <K k="E" touch /> at a door to open it</> : <>Press <kbd>E</kbd> at a door to open it</>} — there’s treasure inside the houses!</li>
             </ul>
           </div>
           <div className="paper">
             <h3><Icon name="armor" /> If you’re the Police</h3>
             <ul>
               <li>Everyone is doing chores. The thief is sneaking around among them.</li>
-              <li><b>Third person:</b> the mouse looks around and the crosshair stays in the centre. Whoever is under it <b>lights up</b> — <b>click</b> and you shoot exactly them.</li>
-              <li><b>First person:</b> aim the crosshair yourself, <b>click</b> to fire, hold <b>right-click</b> to aim down sights. Press <kbd>V</kbd> to switch views any time.</li>
+              <li><b>Third person:</b> {touch ? 'swipe to look around' : 'the mouse looks around'} and the crosshair stays in the centre. Whoever is under it <b>lights up</b> — <b>{touch ? 'tap Shoot' : 'click'}</b> and you shoot exactly them.</li>
+              <li><b>First person:</b> {touch ? <>aim the crosshair yourself, tap <b>Shoot</b> to fire, hold <b>Aim</b> to aim down sights. Tap <K k="V" touch /> to switch views any time.</> : <>aim the crosshair yourself, <b>click</b> to fire, hold <b>right-click</b> to aim down sights. Press <kbd>V</kbd> to switch views any time.</>}</li>
               <li>Hit the thief and you win. <b>Hit a villager and you’re out!</b></li>
               <li>Thefts show up as red rings on your map. Guard the treasure!</li>
             </ul>
           </div>
           <div className="paper">
             <h3><Icon name="options" /> Controls</h3>
-            <div className="keys">
+            {touch ? (
+              <div className="keys">
+                <span><b>Joystick</b></span><span>Move</span>
+                <span><b>Swipe</b></span><span>Look around / aim</span>
+                <span><b>Pinch</b></span><span>Zoom the camera (3rd person)</span>
+                <span><b>Walk / Run</b></span><span>Tap the switch to change speed</span>
+                <span><b>Use</b></span><span>Hold to steal (thief) · open doors · do tasks</span>
+                <span><b>Talk</b> / <b>Sit</b></span><span>Chat / sit (stand near a seat)</span>
+                <span><b>Shoot</b> / <b>Aim</b></span><span>Shoot and scope (police)</span>
+                <span><b>View</b></span><span>Switch 1st / 3rd person</span>
+                <span><b>Pause</b></span><span>Open the pause menu</span>
+              </div>
+            ) : (
+              <div className="keys">
               <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span>Move</span>
               <span><kbd>Mouse</kbd></span><span>Look around / aim</span>
               <span><kbd>Wheel</kbd></span><span>Zoom the camera (3rd person)</span>
@@ -292,7 +313,8 @@ export function Help() {
               <span><kbd>Click</kbd> / <kbd>F</kbd></span><span>Shoot (police)</span>
               <span><kbd>Alt</kbd></span><span>Free the mouse cursor (press again to look)</span>
               <span><kbd>Esc</kbd></span><span>Pause</span>
-            </div>
+              </div>
+            )}
           </div>
           <div className="paper">
             <h3><Icon name="gem" /> Who wins?</h3>
@@ -307,7 +329,7 @@ export function Help() {
             <ul>
               <li><b>Multiplayer → Create Room</b> gives you an <b>invitation id</b>; friends choose <b>Join Room</b> and type it in.</li>
               <li>Only the host changes the Room Settings — everyone else sees them. Pick a seat. Empty seats wait for a player (the host can give one to a bot); seats nobody takes are left out of the round.</li>
-              <li>Caught, or shot a villager? You watch a teammate (<kbd>Tab</kbd> switches) until the round ends.</li>
+              <li>Caught, or shot a villager? You watch a teammate ({touch ? <><K k="Tab" touch /> switches</> : <><kbd>Tab</kbd> switches</>}) until the round ends.</li>
             </ul>
           </div>
         </div>

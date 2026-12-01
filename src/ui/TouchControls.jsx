@@ -128,7 +128,7 @@ function PromptButton({ prompt }) {
   const [down, setDown] = useState(false)
   const up = () => { setDown(false); holdKey(code, false) }
   useEffect(() => () => holdKey(code, false), [code])
-  const text = prompt.text.replace('Hold E to ', 'Hold to ').replace(/^Press E to /, '')
+  const raw = prompt.text.replace('Hold E to ', 'Hold to ').replace(/^Press E to /, ''), text = raw.charAt(0).toUpperCase() + raw.slice(1)
   return (
     <button type="button" className={`tprompt ${down ? 'down' : ''}`} aria-label={text} onContextMenu={(e) => e.preventDefault()}
       onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* gone */ } setDown(true); holdKey(code, true) }}

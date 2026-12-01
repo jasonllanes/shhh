@@ -7,6 +7,7 @@ import { Setting, MAPS, VIEWS, MODES, MODE_INFO } from './screens.jsx'
 import { sfx, unlockAudio, startMusic } from '../game/sfx.js'
 import { requestLock, input } from '../game/input.js'
 import { useWorkshop, mapCards } from '../game/workshop.js'
+import { useControlMode } from '../game/controls.js'
 
 // + / - next to a team: add an open seat, or remove the last one while nobody sits in it
 function SeatCount({ n, min, max, last, snap, onSet }) {
@@ -177,7 +178,7 @@ export function RoomLobby() {
                   </button>
                 ))}
               </div>
-              <Setting icon="sword" name="Tap to scope" desc="Off: hold right-click to aim"><Toggle value={aimMode !== 'hold'} onChange={(v) => setSettings({ aimMode: v ? 'tap' : 'hold' })} /></Setting>
+              <Setting icon="sword" name="Tap to scope" desc={useControlMode() === 'touch' ? 'Off: hold the Aim button to aim' : 'Off: hold right-click to aim'}><Toggle value={aimMode !== 'hold'} onChange={(v) => setSettings({ aimMode: v ? 'tap' : 'hold' })} /></Setting>
             </div>
 
             <div className={`paper col-right ${lock ? 'readonly' : ''}`}>
