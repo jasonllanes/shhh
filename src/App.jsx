@@ -16,6 +16,7 @@ import { ControlsPanel } from './ui/Controls.jsx'
 import { getControls, enterTouchScreen, leaveTouchScreen, fsDeclined, declineFullscreen, useControlMode, useFullscreen } from './game/controls.js'
 import { Workshop, WorkshopEditor } from './ui/Workshop.jsx'
 import { inviteFromUrl } from './net/config.js'
+import { workshopUnlocked } from './game/workshopAuth.js'
 import { Bubbles, Round } from './ui/kit.jsx'
 import { setMuted, unlockAudio, startMusic, setMusicTrack } from './game/sfx.js'
 
@@ -33,6 +34,8 @@ export default function App() {
   const mode = useStore((s) => s.settings.mode)
   const touch = useControlMode() === 'touch'
   const fs = useFullscreen()
+
+  useEffect(() => { if (screen === 'workshop' && !workshopUnlocked()) useStore.getState().go('title') }, [screen])       // (the Map Workshop is behind a password)
 
   // browsers only allow sound after a first click or key press: that one starts the music
   useEffect(() => {
@@ -81,7 +84,7 @@ export default function App() {
       {screen === 'lobby' && <Lobby />}
       {screen === 'mp' && <MultiplayerMenu />}
       {screen === 'room' && <RoomLobby />}
-      {screen === 'workshop' && <Workshop />}
+      {screen === 'workshop' && (workshopUnlocked() ? <Workshop /> : null)}
       {screen === 'workshopMap' && <WorkshopEditor />}
       {(screen === 'playing' || screen === 'result') && <Hud />}
       {screen === 'result' && <Result />}

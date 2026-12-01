@@ -1,9 +1,10 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useStore } from '../game/store.js'
 import { Btn, Icon, Ribbon, Round, Stepper, Toggle, Bar, Bubbles, asset } from './kit.jsx'
 import { sfx, unlockAudio, startMusic } from '../game/sfx.js'
 import { requestLock, input } from '../game/input.js'
 import { useWorkshop, mapCards } from '../game/workshop.js'
+import { workshopUnlocked, checkWorkshopPassword } from '../game/workshopAuth.js'
 
 // The round "Shhh" badge (Assets/Images/Logo.webp, cropped to a circle)
 const Logo = ({ className = '' }) => <img src={asset('logo.png')} className={`logo-img ${className}`} alt="Shhh" draggable={false} />
@@ -21,8 +22,43 @@ export function Loading({ progress }) {
   )
 }
 
+// the Map Workshop's password prompt
+function WorkshopLock({ onOpen, onClose }) {
+  const [pw, setPw] = useState('')
+  const [bad, setBad] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const submit = async (e) => {
+    e?.preventDefault()
+    if (busy) return
+    setBusy(true)
+    const ok = await checkWorkshopPassword(pw)
+    setBusy(false)
+    if (ok) { sfx.confirm(); onOpen() } else { sfx.back?.(); setBad(true); setPw('') }
+  }
+  return (
+    <div className="modal-wrap" onClick={onClose}>
+      <div className="help notebook" style={{ width: 'min(26em, 94vw)' }} onClick={(e) => e.stopPropagation()}>
+        <div className="title-bar"><Ribbon color="purple"><span>Map Workshop</span></Ribbon></div>
+        <div className="inner" style={{ gridTemplateColumns: '1fr' }}>
+          <div className="paper" style={{ textAlign: 'center' }}>
+            <p>This area is locked. Enter the password to continue.</p>
+            <input type="password" autoFocus autoComplete="off" value={pw} placeholder="Password" onChange={(e) => { setPw(e.target.value); setBad(false) }}
+              onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') submit(e); else if (e.key === 'Escape') onClose() }} style={{ font: 'inherit', fontSize: '1.1em', padding: '0.3em 0.6em', borderRadius: '0.6em', border: '0.12em solid var(--ink)', width: '85%', textAlign: 'center' }} />
+            {bad && <div style={{ color: '#c0213f', fontWeight: 700, marginTop: '0.4em' }}>Wrong password</div>}
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: '0.5em', justifyContent: 'center', marginTop: '0.4em' }}>
+          <Btn color="cream" size="small" sound="back" onClick={onClose}>Cancel</Btn>
+          <Btn color="green" size="small" onClick={submit}>Unlock</Btn>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function Title() {
   const go = useStore((s) => s.go)
+  const [lock, setLock] = useState(false)
   const setHelp = useStore((s) => s.setHelp)
   const setAbout = useStore((s) => s.setAbout)
   const setControls = useStore((s) => s.setShowControls)
@@ -36,7 +72,7 @@ export function Title() {
           <div className="menu-buttons">
             <Btn color="green" size="big" icon="adventure" sound="confirm" onClick={() => { unlockAudio(); startMusic(); go('lobby') }}>Play Solo</Btn>
             <Btn color="blue" icon="mail" sound="confirm" onClick={() => { unlockAudio(); startMusic(); go('mp') }}>Multiplayer</Btn>
-            <Btn color="purple" size="small" icon="shop" sound="confirm" onClick={() => { unlockAudio(); startMusic(); go('workshop') }}>Map Workshop</Btn>
+            <Btn color="purple" size="small" icon="shop" sound="confirm" onClick={() => { unlockAudio(); startMusic(); if (workshopUnlocked()) go('workshop'); else setLock(true) }}>Map Workshop</Btn>
             <div className="menu-row">
               <Btn color="yellow" size="small" icon="mail" onClick={() => setAbout(true)}>About</Btn>
               <Btn color="cyan" size="small" icon="options" onClick={() => setHelp(true)}>Help</Btn>
@@ -46,6 +82,7 @@ export function Title() {
           </div>
         </div>
       </div>
+      {lock && <WorkshopLock onClose={() => setLock(false)} onOpen={() => { setLock(false); go('workshop') }} />}
       <div className="credits">Characters: “Vocations &amp; Uniforms” (CC BY-SA) · Medieval people: Free Medieval 3D People Low Poly Pack (CraftPix) · Bow &amp; arrow: Low Poly Weapon Pack by Kickin It Studios · Motions: Human Basic Motions · Forest: Quaternius &amp; KayKit (CC0) · Dungeon &amp; Objects: KayKit (CC0) · Office: VNB Low Poly Office Set · Pistol: Flat Guns West · UI: Vector UI Pack by Duplo</div>
     </>
   )
