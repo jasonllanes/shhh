@@ -209,6 +209,8 @@ export const netMethods = {
     if (m.k === 'steal') {
       const l = this.loot[m.l]
       if (l && (a.kind === 'thief' || this.mode === 'sanity')) this.completeSteal(a, l)       // (Sanity Mode: the citizen finishes tasks)
+    } else if (m.k === 'claw' && this.isMonster(a)) {
+      this.clawHit(a, a.yaw)
     } else if (m.k === 'stab' && this.mode === 'killer') {
       const t = this.seats[m.tgt - 1]
       if (t && Math.hypot(t.x - a.x, t.z - a.z) < 3.6) this.damage(t, 34, a)

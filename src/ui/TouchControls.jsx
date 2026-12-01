@@ -71,7 +71,7 @@ function Stick({ c, p, s, editing, onSel, picked }) {
   )
 }
 
-function Button({ c, p, s, editing, on, badge, onSel, picked }) {
+function Button({ c, p, s, editing, on, badge, onSel, picked, mode }) {
   const [down, setDown] = useState(false)
   const [latched, setLatched] = useState(false)           // (toggle buttons such as Run: tap on, tap off)
   const act = ACT[c.id] || []
@@ -94,8 +94,8 @@ function Button({ c, p, s, editing, on, badge, onSel, picked }) {
         </button>
       ) : (
       <button type="button" className={`tbtn ${c.size || ''} ${c.skill ? 'skillb' : ''} ${c.skill && badge === 0 ? 'spent' : ''} ${down || on ? 'down' : ''} ${editing ? 'editing' : ''} ${picked ? 'picked' : ''}`} {...h} onContextMenu={(e) => e.preventDefault()} aria-label={c.hint || c.label}>
-        <span className="ti">{c.icon}</span>
-        <span className="tl">{c.label}</span>
+        <span className="ti">{c.id === 'fire' && mode === 'sanity' ? '🐾' : c.icon}</span>
+        <span className="tl">{c.id === 'fire' && mode === 'sanity' ? 'Claw' : c.label}</span>
         {badge != null && <span className="tbadge">×{badge}</span>}
       </button>
       )}
@@ -138,7 +138,8 @@ function PromptButton({ prompt }) {
 
 // which buttons this player has right now
 function wanted(c, hud) {
-  if (c.who === 'police' && !(hud.canKill && !(c.id === 'aim' && hud.mode === 'killer'))) return false
+  if (hud.monster && !['fire', 'stick', 'pause', 'view'].includes(c.id)) return false          // a monster can only claw (and walk)
+  if (c.who === 'police' && !(hud.canKill && !(c.id === 'aim' && (hud.mode === 'killer' || hud.mode === 'sanity')))) return false
   if (c.who === 'thief' && hud.role !== 'thief') return false
   if (c.id === 'flash' && !hud.skills?.flashOn) return false
   return true
@@ -156,7 +157,7 @@ export function TouchControls({ hud, editing = false, page: forced, lookOnly = f
       {!editing && hud?.prompt && hud.status === 'playing' && <PromptButton prompt={hud.prompt} />}
       {shown.map((c) => {
         const p = placeOf(c, layout), z = s * scaleOf(c.id, layout)
-        return c.joystick ? <Stick key={c.id} c={c} p={p} s={z} editing={editing} onSel={onSel} picked={sel === c.id} /> : <Button key={c.id} c={c} p={p} s={z} editing={editing} onSel={onSel} picked={sel === c.id} on={c.id === 'aim' && !!hud?.scoped} badge={c.id === 'flash' ? hud?.skills?.flash : c.id === 'swap' ? hud?.skills?.swap : undefined} />
+        return c.joystick ? <Stick key={c.id} c={c} p={p} s={z} editing={editing} onSel={onSel} picked={sel === c.id} /> : <Button key={c.id} c={c} p={p} s={z} editing={editing} onSel={onSel} picked={sel === c.id} on={c.id === 'aim' && !!hud?.scoped} mode={hud?.mode} badge={c.id === 'flash' ? hud?.skills?.flash : c.id === 'swap' ? hud?.skills?.swap : undefined} />
       })}
     </div>
   )
