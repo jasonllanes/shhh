@@ -22,7 +22,7 @@ export const defaultCast = (mapId) => (mapId === 'office'
   : { civ: MEDIEVAL_VILLAGERS, pol: MEDIEVAL_POLICE })
 const ALL = [...ALL_VILLAGERS, ...ALL_POLICE]
 
-export const assets = { chars: {}, anims: { m: [], f: [] }, restPelvis: {}, gunScene: null, bowScene: null, arrowScene: null, ready: false }
+export const assets = { chars: {}, anims: { m: [], f: [] }, extra: {}, restPelvis: {}, gunScene: null, bowScene: null, arrowScene: null, ready: false }
 
 const BASE = import.meta.env.BASE_URL
 export async function loadAssets(onProgress) {
@@ -32,6 +32,7 @@ export async function loadAssets(onProgress) {
   const loader = new GLTFLoader(mgr)
   const load = (f) => loader.loadAsync(`${BASE}models/${f}`)
   const manifest = await (await fetch(`${BASE}models/characters.json`)).json()
+  try { assets.extra = await (await fetch(`${BASE}models/anim_extra.json`)).json() } catch { assets.extra = {} }       // clips from the Universal Animation Library (tools/retarget_ual.py)
   const [am, af, gun, bow, arrow, ...chars] = await Promise.all([load('anims_m.glb'), load('anims_f.glb'), load('guns/pistol.glb'), load('guns/bow.glb'), load('guns/arrow.glb'), ...ALL.map((s) => load(manifest[s].file))])
   assets.gunScene = gun.scene; assets.bowScene = bow.scene; assets.arrowScene = arrow.scene
   assets.anims.m = am.animations
@@ -86,9 +87,111 @@ function clipsFor(slug) {
     }
     out[c.name] = new THREE.AnimationClip(c.name, c.duration, tracks)
   }
+  // clips retargeted from the Universal Animation Library: quaternions per bone (absolute local rotations) and the pelvis' change from rest
+  for (const [name, c] of Object.entries(assets.extra || {})) {
+    const set = c[g]; if (!set) continue
+    const tracks = []
+    for (const [bone, tr] of Object.entries(set)) {
+      tracks.push(new THREE.QuaternionKeyframeTrack(`${bone}.quaternion`, c.times, tr.q.flat()))
+      if (tr.pos && bone === 'pelvis') {
+        const v = []
+        for (const d of tr.pos) v.push(pelvis.position.x + d[0] * k, pelvis.position.y + d[1] * k, pelvis.position.z + d[2] * k)
+        tracks.push(new THREE.VectorKeyframeTrack('pelvis.position', c.times, v))
+      }
+    }
+    out[name] = new THREE.AnimationClip(name, c.duration, tracks)
+  }
   clipCache.set(key, out)
   return out
 }
+
+// ------------------------------------------------------------- the monster ----
+// Sanity Mode, ghost time: the ghosts turn into the "bone crawler" (Horror Monsters & Zombies pack). It has its own skeleton and no animation
+// clips, so it is animated here by hand: a crawling gait (arms and legs swinging in turn), a body that bobs and rolls, and breathing when still.
+// It offers the same surface as Actor (root, model, target, ov, play, hold, update ...) so the simulation treats it like any other character.
+export async function loadMonster() {
+  if (assets.monster || assets.monsterLoading) return assets.monsterLoading
+  assets.monsterLoading = new GLTFLoader().loadAsync(`${BASE}models/bone_crawler.glb`).then((g) => {
+    g.scene.traverse((o) => { if (o.isMesh || o.isSkinnedMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false } })
+    assets.monster = g.scene
+  }).catch((e) => { console.warn('[shhh] monster model failed to load', e); assets.monsterLoading = null })
+  return assets.monsterLoading
+}
+export const MONSTER_SCALE = 1.5
+
+const LIMBS = [['L_Upperarm', 1], ['R_Upperarm', -1], ['L_Thigh', -1], ['R_Thigh', 1]]            // [bone, phase sign]: diagonal pairs swing together
+export class MonsterActor {
+  constructor({ scale = MONSTER_SCALE } = {}) {
+    this.slug = 'monster'
+    this.scale = scale
+    this.gender = 'm'
+    this.root = new THREE.Group()
+    this.pivot = new THREE.Group(); this.root.add(this.pivot)         // bob / roll / lean live here
+    this.model = cloneSkinned(assets.monster)
+    this.sc = scale
+    this.model.scale.setScalar(scale)
+    this.pivot.add(this.model)
+    this.bones = {}
+    this.model.traverse((o) => { if (o.isBone) this.bones[o.name] = o })
+    this.rest = {}
+    for (const n of [...LIMBS.map((l) => l[0]), 'Head', 'Spine01', 'Spine02', 'Waist']) if (this.bones[n]) this.rest[n] = this.bones[n].quaternion.clone()
+    // turn the model so its head points along +Z (the way every character faces), and stand it on the ground
+    this.root.updateMatrixWorld(true)
+    const box = new THREE.Box3().setFromObject(this.model), ctr = box.getCenter(new THREE.Vector3())
+    const head = this.bones.Head ? this.bones.Head.getWorldPosition(new THREE.Vector3()) : ctr
+    this.model.rotation.y = -Math.atan2(head.x - ctr.x, head.z - ctr.z)
+    this.root.updateMatrixWorld(true)
+    const box2 = new THREE.Box3().setFromObject(this.model)
+    this.model.position.y = -box2.min.y
+    this.baseY = this.model.position.y
+    this.pelvisH = 0.6; this.seatH = 0.3
+    this.ov = { lean: 0, leanOsc: 0, leanFreq: 1.6, twist: 0, twistFreq: 2, head: 0, sit: 0, steal: 0, stealDir: new THREE.Vector3(0, 0, 1), aim: 0, aimDir: new THREE.Vector3(0, 0, 1), surrender: 0, fall: 0 }
+    this.target = { lean: 0, leanOsc: 0, twist: 0, head: 0, sit: 0, steal: 0, aim: 0, surrender: 0, fall: 0 }
+    this.frozen = false
+    this.props = {}
+    this.phase = Math.random() * 10
+    this.gait = Math.random() * 6
+    this.moveK = 0; this.moveTarget = 0; this.rate = 1; this.run = 0
+    this.curName = 'Idle'
+  }
+
+  play(name, _fade, timeScale = 1) {
+    this.curName = name
+    this.moveTarget = name === 'Walk' || name === 'Run' ? 1 : 0
+    this.run = name === 'Run' ? 1 : 0
+    this.rate = Math.max(0.6, timeScale)
+  }
+  setSpeed() {}
+  hold() {}                                                           // it carries nothing
+
+  update(dt, t) {
+    const ov = this.ov, tg = this.target
+    ov.fall += (tg.fall - ov.fall) * (1 - Math.pow(0.02, dt))
+    this.moveK += (this.moveTarget - this.moveK) * Math.min(1, dt * 8)
+    if (!this.frozen) this.gait += dt * (4.4 + 2.6 * this.rate) * (0.35 + this.moveK)
+    const g = this.gait, mk = this.moveK
+    // body: bob twice per stride, roll side to side, lean into a run; breathing when still
+    const breathe = Math.sin((t + this.phase) * 2.2) * 0.012
+    this.pivot.position.y = Math.abs(Math.sin(g)) * 0.06 * mk * this.sc + breathe * this.sc
+    this.pivot.rotation.z = Math.sin(g) * 0.1 * mk + Math.sin((t + this.phase) * 1.1) * 0.015
+    this.pivot.rotation.x = this.run * 0.12 * mk - ov.fall * 1.4
+    this.model.position.y = this.baseY
+    // limbs
+    const b = this.bones
+    for (const [n, sg] of LIMBS) {
+      if (!b[n]) continue
+      const swing = Math.sin(g + (sg > 0 ? 0 : Math.PI)) * (0.55 + 0.25 * this.run) * mk
+      b[n].quaternion.copy(this.rest[n]).multiply(_q1.setFromAxisAngle(_ax, swing))
+    }
+    // spine twists against the stride, the head hunts about
+    if (b.Spine01) b.Spine01.quaternion.copy(this.rest.Spine01).multiply(_q1.setFromAxisAngle(_ay, Math.sin(g) * 0.12 * mk))
+    if (b.Head) b.Head.quaternion.copy(this.rest.Head).multiply(_q1.setFromAxisAngle(_ay, Math.sin((t + this.phase) * 0.9) * (0.25 + ov.head)))
+    this.model.updateMatrixWorld(true)
+  }
+
+  dispose() {}
+}
+const _ax = new THREE.Vector3(1, 0, 0), _ay = new THREE.Vector3(0, 1, 0)
 
 // ---------------------------------------------------------- tiny props ----
 // Held items. Local +Y runs down the arm from the wrist, so props hang along +Y.
@@ -173,7 +276,8 @@ export class Actor {
     this.actions = {}
     for (const [name, clip] of Object.entries(clips)) {
       const act = this.mixer.clipAction(clip)
-      act.setLoop(name === 'Jump' ? THREE.LoopOnce : THREE.LoopRepeat)
+      act.setLoop(name === 'Jump' || name === 'Hit_Head' ? THREE.LoopOnce : THREE.LoopRepeat)
+      if (name === 'Hit_Head') act.clampWhenFinished = true
       this.actions[name] = act
     }
     this.cur = null

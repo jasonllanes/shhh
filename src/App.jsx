@@ -3,6 +3,7 @@ import { useStore } from './game/store.js'
 import { loadAssets } from './game/actors.js'
 import { loadDungeonAssets } from './game/dungeon.js'
 import { loadProps } from './game/props.js'
+import { loadHides } from './game/hides.js'
 import { makeLootIcons, lootIcons } from './game/loot.js'
 import GameCanvas from './game/GameCanvas.jsx'
 import { Loading, Title, Lobby, Help, About } from './ui/screens.jsx'
@@ -50,7 +51,7 @@ export default function App() {
     const st = useStore.getState()
     let a = 0, b = 0, c = 0
     const upd = () => alive && st.setLoad(a * 0.5 + b * 0.2 + c * 0.3)
-    Promise.all([loadAssets((p) => { a = p; upd() }), loadDungeonAssets((p) => { b = p; upd() }), loadProps((p) => { c = p; upd() })]).then(() => {
+    Promise.all([loadAssets((p) => { a = p; upd() }), loadDungeonAssets((p) => { b = p; upd() }), loadProps((p) => { c = p; upd() }), loadHides()]).then(() => {
       if (!alive) return
       makeLootIcons()
       if (import.meta.env.DEV || location.search.includes('debug')) window.__lootIcons = lootIcons
