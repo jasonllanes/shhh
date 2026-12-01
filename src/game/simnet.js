@@ -191,6 +191,7 @@ export const netMethods = {
     const A = (id) => this.seats[id - 1]
     switch (m.k) {
       case 'steal': { const a = A(m.s), l = this.loot[m.l]; if (a && l) this.applySteal(a, l, m.al); break }
+      case 'cine': { const sh = this.agents.find((x) => x.id === m.sh), tg = this.agents.find((x) => x.id === m.tg); if (sh && tg && !this.cine) this.beginCine(sh, tg, m.kind, true); break }
       case 'catch': { const t = A(m.s); if (t) this.applyCatch(t, A(m.by), m.how); break }
       case 'elim': { const p = A(m.s); if (p) this.applyEliminate(p, m.why); break }
       case 'spot': { const t = A(m.s); if (t) this.applySpot(t); break }
@@ -214,8 +215,8 @@ export const netMethods = {
       const t = this.seats[m.tgt - 1]
       if (t && Math.hypot(t.x - a.x, t.z - a.z) < 3.6) this.damage(t, 34, a)
     } else if (m.k === 'shot' && this.canKill(a)) {
-      if (m.tgt) { const t = this.seats[m.tgt - 1]; if (t && this.shootable(a, t)) this.hitSeat(t, a) }
-      else if (m.npc) this.wrongShot(a)
+      if (m.tgt) { const t = this.seats[m.tgt - 1]; if (t && this.shootable(a, t)) { const k = this.wantsCine(a, t); if (k) this.beginCine(a, t, k); else this.hitSeat(t, a) } }
+      else if (m.npc) { const n = this.agents.find((x) => x.id === m.nid && x.kind === 'npc'); const k = n && this.wantsCine(a, n); if (k) this.beginCine(a, n, k); else this.wrongShot(a) }
     }
   },
 

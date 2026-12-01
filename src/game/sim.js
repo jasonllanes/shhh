@@ -715,6 +715,7 @@ export class Sim {
     if (bd < 1.8) {
       a.speed = 0; a.yaw = turnToward(a.yaw, Math.atan2(best.x - a.x, best.z - a.z), 10 * dt)
       a.stealing = a.hitCd > 2.55; a.actor.target.steal = a.stealing ? 1 : 0
+      if (a.hitCd <= 0 && this.wantsCine(a, best)) { a.hitCd = 3; this.beginCine(a, best, 'claw'); return true }
       if (a.hitCd <= 0) { a.hitCd = 3; this.fx.burst(best.x, 1.2, best.z, '#c9a0ff', 14, 3); this.fx.ring(a.x + Math.sin(a.yaw) * 1.2, a.z + Math.cos(a.yaw) * 1.2, '#b66bff', 2.2, 0.35); this.eliminatePolice(best, 'killed') }
       return true
     }
@@ -1030,31 +1031,51 @@ export class Sim {
   }
 
   // ------------------------------------------------------------- rules ----
-  // the shot that costs the last officer the round gets a slow-motion ending (offline only)
-  wantsCine(shooter, target) {
-    if (this.demo || this.net || this.cine || this.status !== 'playing' || this.mode !== 'steal' || shooter.kind !== 'police' || !shooter.alive) return false
-    if (target.kind === 'npc') return this.livePolice().length === 1                                          // the last officer shoots a villager: the round is lost
-    if (target.kind === 'thief') { const free = this.freeThieves(); return !target.caught && free.length === 1 && free[0] === target }   // the last free thief is hit: the round is won
-    return false
+  // ---- the slow-motion finishing blow --------------------------------------------------------------------------------------
+  // Steal Mode: the last officer shoots a villager ('wrong') or any officer shoots the last free thief ('catch').
+  // Serial Killer Mode: the stab that leaves one player standing ('stab'). Sanity Mode: a monster claws the last citizen ('claw').
+  // The host decides and tells everybody ('cine'); every screen then plays the same scene, and the host applies the outcome when it ends.
+  wantsCine(a, v) {
+    if (this.demo || this.cine || this.status !== 'playing' || (this.net && !this.isAuth) || !a || !v || !a.alive) return null
+    if (this.mode === 'steal') {
+      if (a.kind !== 'police') return null
+      if (v.kind === 'npc') return this.livePolice().length === 1 ? 'wrong' : null
+      if (v.kind === 'thief') { const free = this.freeThieves(); return !v.caught && free.length === 1 && free[0] === v ? 'catch' : null }
+    } else if (this.mode === 'killer') {
+      if (a.kind === 'thief' && v.kind === 'thief' && !v.caught && v.alive && this.freeThieves().length === 2) return 'stab'
+    } else if (this.mode === 'sanity') {
+      if (a.kind === 'thief' && v.kind === 'police' && v.alive && this.ghostT > 0 && this.livePolice().length === 1) return 'claw'
+    }
+    return null
   }
 
-  beginCine(shooter, target) {
+  beginCine(shooter, target, kind, remote = false) {
+    if (this.cine) return
+    const melee = kind === 'stab' || kind === 'claw'
     const gy = (o, y) => groundHeight(o.x, o.z) + y
-    const from = new THREE.Vector3(shooter.x + Math.sin(shooter.yaw) * 0.7, gy(shooter, 1.3), shooter.z + Math.cos(shooter.yaw) * 0.7)
+    const from = new THREE.Vector3(shooter.x + Math.sin(shooter.yaw) * (melee ? 0.5 : 0.7), gy(shooter, melee ? 1.2 : 1.3), shooter.z + Math.cos(shooter.yaw) * (melee ? 0.5 : 0.7))
     const to = new THREE.Vector3(target.x, gy(target, 1.1), target.z)
+    const col = kind === 'claw' ? ['#e3c4ff', '#b66bff'] : kind === 'stab' ? ['#f4f8ff', '#9ec5ff'] : ['#fff3b0', '#ffb347']
     const bullet = new THREE.Group()
-    bullet.add(mesh(new THREE.SphereGeometry(0.09, 10, 8), '#fff3b0', { mat: { emissive: '#ffd23f', emissiveIntensity: 1.6 }, cast: false, receive: false }))
-    const tail = mesh(new THREE.BoxGeometry(0.05, 0.05, 1.1), '#ffb347', { mat: { emissive: '#ff8a1f', emissiveIntensity: 1.2, transparent: true, opacity: 0.75 }, cast: false, receive: false }); tail.position.z = -0.6; bullet.add(tail)
+    bullet.add(mesh(new THREE.SphereGeometry(melee ? 0.13 : 0.09, 10, 8), col[0], { mat: { emissive: col[1], emissiveIntensity: 1.6 }, cast: false, receive: false }))
+    const tail = mesh(new THREE.BoxGeometry(melee ? 0.12 : 0.05, 0.05, melee ? 0.9 : 1.1), col[1], { mat: { emissive: col[1], emissiveIntensity: 1.2, transparent: true, opacity: 0.75 }, cast: false, receive: false }); tail.position.z = -0.6; bullet.add(tail)
     bullet.position.copy(from); bullet.lookAt(to); this.root.add(bullet)
-    // a beam of light over the officer who made the mistake
-    const catchIt = target.kind === 'thief'
-    const beam = mesh(new THREE.CylinderGeometry(0.45, 0.45, 9, 16, 1, true), catchIt ? '#7be07b' : '#ff4d6d', { mat: { emissive: catchIt ? '#3ddc6a' : '#ff2d55', emissiveIntensity: 1.2, transparent: true, opacity: 0.38, side: THREE.DoubleSide }, cast: false, receive: false })
+    // a beam of light over whoever strikes, a thinner golden one over who is about to be hit
+    const good = kind === 'catch'
+    const beam = mesh(new THREE.CylinderGeometry(0.45, 0.45, 9, 16, 1, true), good ? '#7be07b' : '#ff4d6d', { mat: { emissive: good ? '#3ddc6a' : '#ff2d55', emissiveIntensity: 1.2, transparent: true, opacity: 0.38, side: THREE.DoubleSide }, cast: false, receive: false })
     beam.position.set(shooter.x, groundHeight(shooter.x, shooter.z) + 4.5, shooter.z); this.root.add(beam)
+    const mark = mesh(new THREE.CylinderGeometry(0.22, 0.22, 7, 12, 1, true), '#ffd23f', { mat: { emissive: '#ffb000', emissiveIntensity: 1.3, transparent: true, opacity: 0.4, side: THREE.DoubleSide }, cast: false, receive: false })
+    mark.position.set(target.x, groundHeight(target.x, target.z) + 3.5, target.z); this.root.add(mark)
     for (const l of this.fx.lines) { l.life = 0; l.m.visible = false }
     for (const q of this.fx.arrows) { q.life = 0; q.m.visible = false }
-    this.cine = { t: 0, shooter, target, from, to, bullet, beam, phase: 'fly', fly: 2.6, impact: 1.8, scale: 0.12, camPos: this.camera ? this.camera.position.clone() : from.clone().add(new THREE.Vector3(0, 3, 4)), camLook: from.clone(), name: shooter.human ? 'You' : shooter.name, kind: target.kind === 'thief' ? 'catch' : 'wrong' }
-    this.fx.ring(shooter.x, shooter.z, catchIt ? '#7be07b' : '#ff4d6d', 5, 1.4)
+    this.cine = {
+      t: 0, shooter, target, from, to, bullet, beam, mark, kind, remote, phase: 'fly', fly: melee ? 1.9 : 2.6, impact: 1.8, scale: 0.12, ring: 0,
+      camPos: this.camera ? this.camera.position.clone() : from.clone().add(new THREE.Vector3(0, 3, 4)), camLook: from.clone(),
+      name: shooter.human ? 'You' : shooter.name, victim: target.human ? 'you' : (target.kind === 'npc' ? 'a villager' : target.name),
+    }
+    this.fx.ring(shooter.x, shooter.z, good ? '#7be07b' : '#ff4d6d', 5, 1.4)
     this.lookAt = null; input.lmbPressed = false
+    if (this.net && this.isAuth && !remote) this.netEmit({ k: 'cine', sh: shooter.id, tg: target.id, kind })
   }
 
   updateCine(rdt) {
@@ -1063,14 +1084,19 @@ export class Sim {
     const up = new THREE.Vector3(0, 1, 0)
     const dir = c.to.clone().sub(c.from); const len = Math.max(1, dir.length()); dir.normalize()
     const side = new THREE.Vector3().crossVectors(dir, up).normalize()
+    const sh = c.shooter, melee = c.kind === 'stab' || c.kind === 'claw'
+    if (melee && sh.alive && c.phase === 'fly') {                         // the attacker winds up with its arm out, facing the victim
+      sh.yaw = turnToward(sh.yaw, Math.atan2(c.to.x - sh.x, c.to.z - sh.z), 0.25)
+      sh.actor.ov.stealDir.set(Math.sin(sh.yaw), 0, Math.cos(sh.yaw)); sh.actor.target.steal = 1
+    }
     if (c.phase === 'fly') {
       const k = Math.min(1, c.t / c.fly)
       c.bullet.position.lerpVectors(c.from, c.to, k)
       c.bullet.lookAt(c.to)
       c.scale = 0.1 + 0.05 * Math.sin(k * 3.14)
-      // frame the officer, the bullet and the target from the side, then ride along behind the bullet
+      // frame the attacker, the bullet and the target from the side, then ride along behind the bullet
       const mid = c.from.clone().lerp(c.to, 0.5)
-      const wantPos = mid.clone().addScaledVector(side, Math.max(4.5, len * 0.7)).add(new THREE.Vector3(0, 1.8, 0))
+      const wantPos = mid.clone().addScaledVector(side, Math.max(melee ? 3.6 : 4.5, len * 0.7)).add(new THREE.Vector3(0, 1.8, 0))
       const wantLook = k < 0.2 ? c.from.clone().lerp(c.bullet.position, k * 5) : c.bullet.position.clone()
       c.camPos.lerp(wantPos, Math.min(1, rdt * 2.2)); c.camLook.lerp(wantLook, Math.min(1, rdt * 4))
       if (k >= 1) this.cineImpact()
@@ -1078,11 +1104,13 @@ export class Sim {
       c.scale += ((c.phase === 'impact' || (c.phase === 'hold' && c.t < c.fly + c.impact) ? 0.25 : 1) - c.scale) * Math.min(1, rdt * 1.5)
       const wantPos = c.to.clone().addScaledVector(side, 3.2).addScaledVector(dir, -2.2).add(new THREE.Vector3(0, 0.9, 0))
       c.camPos.lerp(wantPos, Math.min(1, rdt * 2.0)); c.camLook.lerp(c.to.clone().add(new THREE.Vector3(0, 0.2, 0)), Math.min(1, rdt * 3))
-      if (c.phase === 'impact' && c.t >= c.fly + c.impact) { c.phase = 'hold'; this.eliminatePolice(c.shooter, 'innocent') }
-      if (c.phase === 'hold' && c.kind === 'catch') c.beam.material.color.set('#7be07b')
+      if (c.phase === 'impact' && c.t >= c.fly + c.impact) { c.phase = 'hold'; if (!c.remote) this.eliminatePolice(c.shooter, 'innocent') }       // ('wrong': now the officer pays for it)
     }
+    c.ring -= rdt; if (c.ring <= 0 && c.phase === 'fly') { c.ring = 0.9; this.fx.ring(c.target.x, c.target.z, '#ffd23f', 3.4, 0.9) }       // the target pulses
     c.beam.material.opacity = 0.3 + Math.sin(this.time * 6) * 0.1
-    c.beam.position.y = groundHeight(c.shooter.x, c.shooter.z) + 4.5
+    c.beam.position.set(sh.x, groundHeight(sh.x, sh.z) + 4.5, sh.z)
+    c.mark.material.opacity = c.phase === 'fly' ? 0.3 + Math.sin(this.time * 9) * 0.15 : 0
+    c.mark.position.set(c.target.x, groundHeight(c.target.x, c.target.z) + 3.5, c.target.z)
   }
 
   cineImpact() {
@@ -1090,22 +1118,28 @@ export class Sim {
     c.phase = 'impact'
     if (c.bullet) { this.root.remove(c.bullet); c.bullet = null }
     const t = c.target
-    if (c.kind === 'catch') {                                                  // the last thief goes down: the bullet decides the round
-      this.fx.burst(t.x, 1.0, t.z, '#ffe27a', 22, 3.6, 1.3); this.fx.ring(t.x, t.z, '#7be07b', 5, 1.2)
-      c.phase = 'hold'
-      this.hitSeat(t, c.shooter)
+    if (c.kind === 'wrong') {                                                  // a villager goes down (everybody else's screen gets the real state from the host)
+      if (!c.remote) { t.alive = false; t.speed = 0; this.clearPose(t); this.releasePost(t); t.actor.target.fall = 1; t.actor.frozen = false }
+      this.fx.burst(t.x, 1.0, t.z, '#ff7a90', 22, 3.6, 1.3); this.fx.ring(t.x, t.z, '#ff4d6d', 5, 1.2)
+      sfx.gasp()
       return
     }
-    t.alive = false; t.speed = 0; this.clearPose(t); this.releasePost(t)
-    t.actor.target.fall = 1; t.actor.frozen = false
-    this.fx.burst(t.x, 1.0, t.z, '#ff7a90', 22, 3.6, 1.3); this.fx.ring(t.x, t.z, '#ff4d6d', 5, 1.2)
+    // the finishing blow lands: this decides the round
+    this.fx.burst(t.x, 1.0, t.z, c.kind === 'claw' ? '#c9a0ff' : c.kind === 'stab' ? '#ff4d6d' : '#ffe27a', 22, 3.6, 1.3)
+    this.fx.ring(t.x, t.z, c.kind === 'catch' ? '#7be07b' : '#ff4d6d', 5, 1.2)
     sfx.gasp()
+    c.shooter.actor.target.steal = 0
+    c.phase = 'hold'
+    if (c.remote) return
+    if (c.kind === 'catch') this.hitSeat(t, c.shooter)
+    else if (c.kind === 'stab') { t.hp = 0; this.netEmit({ k: 'hurt', s: t.id, hp: 0 }); this.applyHurt(t, 0); this.catchThief(t, c.shooter, 'stab') }
+    else if (c.kind === 'claw') this.eliminatePolice(t, 'killed')
   }
 
   endCine() {
     const c = this.cine; if (!c) return
     if (c.bullet) this.root.remove(c.bullet)
-    this.root.remove(c.beam); this.cine = null
+    this.root.remove(c.beam); this.root.remove(c.mark); this.cine = null
   }
 
   updateCineCam() {
@@ -1117,13 +1151,14 @@ export class Sim {
   resolveShot(shooter, target) {
     if (this.status === 'ended' && !this.demo) return
     if (this.cine) return
-    if (this.wantsCine(shooter, target)) { this.beginCine(shooter, target); return }
+    const cineKind = this.wantsCine(shooter, target)
+    if (cineKind) { this.beginCine(shooter, target, cineKind); return }
     const guest = this.net && !this.isAuth                    // online guests only ask: the host rules on every shot
     if (target.kind === 'npc') {
       target.alive = false; target.speed = 0; this.clearPose(target); this.releasePost(target)
       target.actor.target.fall = 1; target.actor.frozen = false
       this.fx.burst(target.x, 1.0, target.z, '#ff7a90', 12, 3)
-      if (guest) this.net.toHost({ t: 'in', k: 'shot', s: shooter.id, npc: true })
+      if (guest) this.net.toHost({ t: 'in', k: 'shot', s: shooter.id, npc: true, nid: target.id })
       else this.wrongShot(shooter)
     } else if (guest) this.net.toHost({ t: 'in', k: 'shot', s: shooter.id, tgt: target.id })
     else this.hitSeat(target, shooter)
@@ -1147,7 +1182,11 @@ export class Sim {
       if (d >= bd || (d > 1.2 && Math.abs(wrap(Math.atan2(x.x - a.x, x.z - a.z) - dir)) > 1.25)) continue
       bd = d; best = x
     }
-    if (best) { this.fx.burst(best.x, 1.2, best.z, '#c9a0ff', 16, 3.2); this.eliminatePolice(best, 'killed'); return }
+    if (best) {
+      const k = this.wantsCine(a, best)
+      if (k) { this.beginCine(a, best, k); return }
+      this.fx.burst(best.x, 1.2, best.z, '#c9a0ff', 16, 3.2); this.eliminatePolice(best, 'killed'); return
+    }
     for (const x of this.livePolice()) if (x.hidden && x.hideDoor && Math.hypot(x.hideDoor.x - a.x, x.hideDoor.z - a.z) < 3.2) this.expel(x)       // scratching at the door flushes the citizen out
   }
   // a citizen hiding inside a house is driven out onto the doorstep
@@ -1181,6 +1220,7 @@ export class Sim {
 
   damage(t, v, by) {
     if (t.caught || !t.alive) return
+    if ((t.hp ?? 100) - v <= 0) { const k = this.wantsCine(by, t); if (k) { this.beginCine(by, t, k); return } }          // (the stab that ends the match plays in slow motion)
     t.hp = Math.max(0, (t.hp ?? 100) - v)
     this.netEmit({ k: 'hurt', s: t.id, hp: t.hp })
     this.applyHurt(t, t.hp)
@@ -1411,7 +1451,7 @@ export class Sim {
       const w = this.agents.find((a) => a.kind === 'thief' && !a.caught && a.stolen >= need)
       if (w) return this.finish('thieves', `${nm(w)} grabbed ${need} treasures first!`, null, w.id)
       const live = this.freeThieves()
-      if (live.length <= 1) return this.finish('thieves', live[0] ? `${nm(live[0])} is the last one standing!` : 'Nobody is left.', null, live[0]?.id ?? null)
+      if (live.length <= 1) return this.finish('thieves', live[0] ? `${nm(live[0])} ${nm(live[0]) === 'You' ? 'are' : 'is'} the last one standing!` : 'Nobody is left.', null, live[0]?.id ?? null)
       return
     }
     if (this.mode === 'sanity') {
@@ -1968,7 +2008,7 @@ export class Sim {
     dt = Math.min(dt, 0.05)
     if (this.paused) return
     if (this.cine) {                                           // slow motion: the world runs at a fraction of the speed, the show at full speed
-      if (this.status === 'ended' && this.cine.phase !== 'hold') this.endCine()
+      if (this.status === 'ended' && this.cine.phase !== 'hold' && !this.cine.remote) this.endCine()
       else { const rdt = dt; this.updateCine(rdt); dt *= this.cine.scale }
     }
     this.time += dt
@@ -2492,7 +2532,7 @@ export class Sim {
       target: this.target,
       role: (this.spectating && this.me ? this.me : h)?.kind || null,
       mode: this.mode, sanity: this.sanity, ghostT: this.ghostT,
-      cine: this.cine ? { who: this.cine.name, phase: this.cine.phase, kind: this.cine.kind, you: !!this.cine.target.human } : null,
+      cine: this.cine ? { who: this.cine.name, victim: this.cine.victim, phase: this.cine.phase, kind: this.cine.kind, you: !!this.cine.target.human } : null,
       alive: this.mode === 'killer' ? this.freeThieves().length : 0,
       canKill: !!h && this.canKill(h),
       monster: !!h && !this.spectating && this.isMonster(h),

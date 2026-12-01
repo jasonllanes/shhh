@@ -218,7 +218,11 @@ export function Hud() {
           <div className="cine-cap">
             {hud.cine.kind === 'catch'
               ? <><b>{hud.cine.who}</b> takes the shot…{hud.cine.phase !== 'fly' && <div className="cine-sub">{hud.cine.you ? 'You are caught!' : 'Got the last thief!'}</div>}</>
-              : <><b>{hud.cine.who}</b> fired at an innocent villager…{hud.cine.phase !== 'fly' && <div className="cine-sub">{hud.cine.who === 'You' ? 'That was no thief. You are out!' : 'That was no thief. The officer is out!'}</div>}</>}
+              : hud.cine.kind === 'stab'
+                ? <><b>{hud.cine.who}</b> lunges at <b>{hud.cine.victim}</b>…{hud.cine.phase !== 'fly' && <div className="cine-sub">{hud.cine.you ? 'You are out!' : hud.cine.who === 'You' ? 'You are the last one standing!' : 'Last one standing!'}</div>}</>
+                : hud.cine.kind === 'claw'
+                  ? <><b>{hud.cine.who}</b> strikes at <b>{hud.cine.victim}</b>…{hud.cine.phase !== 'fly' && <div className="cine-sub">{hud.cine.you ? 'The ghosts got you!' : 'The citizen falls. The ghosts win!'}</div>}</>
+                  : <><b>{hud.cine.who}</b> fired at an innocent villager…{hud.cine.phase !== 'fly' && <div className="cine-sub">{hud.cine.who === 'You' ? 'That was no thief. You are out!' : 'That was no thief. The officer is out!'}</div>}</>}
           </div>
         </div>
       )}
