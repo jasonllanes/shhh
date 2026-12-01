@@ -510,7 +510,7 @@ export class Sim {
         break
       case 'taskgo': {
         const l = a.taskLoot
-        if (!l || l.taken) { a.st = 'choose'; break }
+        if (!l || (l.taken && !a.taskDecoy) || (a.taskDecoy && !this.taskOpen(l))) { a.st = 'choose'; break }
         const arrived = this.follow(a, dt, a.walkSpeed)
         if (a.aborted) { a.aborted = false; a.st = 'choose'; break }
         if (arrived || Math.hypot(l.x - a.x, l.z - a.z) < STEAL_REACH - 0.6) { a.speed = 0; a.st = 'taskdo'; a.t = STEAL_TIME + rand(-0.4, 0.6) }
@@ -518,12 +518,12 @@ export class Sim {
       }
       case 'taskdo': {
         const l = a.taskLoot
-        if (!l || l.taken) { a.st = 'choose'; break }
+        if (!l || (l.taken && !a.taskDecoy) || (a.taskDecoy && !this.taskOpen(l))) { a.st = 'choose'; break }
         a.speed = 0; a.stealing = true
         a.yaw = turnToward(a.yaw, Math.atan2(l.x - a.x, l.z - a.z), 8 * dt)
         a.actor.ov.stealDir.set(Math.sin(a.yaw), 0, Math.cos(a.yaw)); a.actor.target.steal = 1
         a.t -= dt
-        if (a.t <= 0) { const done = l; this.endNpcTask(a); a.st = 'choose'; this.npcTaskDone(a, done) }
+        if (a.t <= 0) { const done = l, decoy = a.taskDecoy; this.endNpcTask(a); a.st = 'choose'; if (!decoy) this.npcTaskDone(a, done) }
         break
       }
       case 'wait': a.t -= dt; a.speed = 0; if (a.t <= 0) a.st = 'choose'; break
@@ -646,23 +646,26 @@ export class Sim {
   // So the stealing animation alone proves nothing. When they finish, the item is gone for the thieves too and a new treasure turns up elsewhere.
   isTaskNpc(a) { return a.kind === 'npc' && (a.id * 7) % 10 < 4 }
   npcTaskStart(a) {
-    if (this.demo || this.mode !== 'steal' || a.kind !== 'npc' || !this.isTaskNpc(a) || (this.net && !this.isAuth) || this.status !== 'playing') return false
+    if (this.demo || !['steal', 'killer', 'sanity'].includes(this.mode) || a.kind !== 'npc' || !this.isTaskNpc(a) || (this.net && !this.isAuth) || this.status !== 'playing') return false
     if ((a.taskCd = (a.taskCd || 0)) > this.time || (this.npcTaskNext || 25) > this.time || Math.random() > 0.3) return false
-    const options = this.loot.filter((l) => !l.taken && !l.claimed)
-    if (options.length <= 1) return false                                   // (never take the very last one)
+    const decoy = this.mode === 'sanity'                                    // Sanity Mode: they only go through the motions at an open task (nothing is finished or spoiled)
+    const options = this.loot.filter((l) => !l.taken && (decoy || !l.claimed))
+    if (options.length <= (decoy ? 0 : 1)) return false                     // (never take the very last treasure)
     options.sort((p, q) => dist(a, p) - dist(a, q))
     const l = options[Math.floor(Math.random() * Math.min(3, options.length))]
     if (dist(a, l) > 70) return false
-    l.claimed = a.id; a.taskLoot = l
+    if (!decoy) l.claimed = a.id
+    a.taskLoot = l; a.taskDecoy = decoy
     this.setPath(a, l.x, l.z, false, 0.2); a.path.pop()
     if (!a.path.length) a.path = [{ x: a.x, z: a.z }]
     a.st = 'taskgo'; a.taskCd = this.time + rand(60, 100); this.npcTaskNext = this.time + rand(35, 60)        // (one villager at a time, so the treasure does not drain away)
     return true
   }
+  taskOpen(l) { return !l.taken }
   endNpcTask(a) {
     const l = a.taskLoot
     if (l && l.claimed === a.id) l.claimed = null
-    a.taskLoot = null; a.stealing = false; a.actor.target.steal = 0
+    a.taskLoot = null; a.taskDecoy = false; a.stealing = false; a.actor.target.steal = 0
   }
   npcTaskDone(a, l) {
     if (l.taken || (this.net && !this.isAuth)) return
@@ -676,13 +679,8 @@ export class Sim {
     if (l.taken) return
     l.taken = true; l.lost = true; l.group.visible = false; l.claimed = null
     this.fx.burst(l.x, l.spot.y + 0.5, l.z, '#b8b8c8', 14, 2.8, 1.0)
-    const mine = this.human?.kind === 'thief'
-    if (mine) this.toast(`A villager made off with the ${l.spot.name}!`, 'bad', lootIcons[l.spot.kind])
     const sp = n >= 0 ? world.lootSpots[n] : null
-    if (sp) {
-      this.addLoot(sp)
-      if (mine) this.toast(`New treasure spotted: ${sp.name}`, 'good', lootIcons[sp.kind])
-    }
+    if (sp) this.addLoot(sp)
     const left = this.loot.filter((x) => !x.taken).length
     if (this.target - this.stolen > left) this.target = this.stolen + left
     if (this.isAuth) this.checkEnd()
