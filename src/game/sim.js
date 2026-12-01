@@ -1659,6 +1659,11 @@ export class Sim {
       timeUsed: Math.round((this.settings.minutes * 60) - this.timeLeft), shots: this.shots,
       thievesFree: this.freeThieves().length, policeLeft: this.livePolice().length,
     }
+    // who was who: every player (not the villagers), with the body they ended up in
+    this.result.roster = this.agents.filter((a) => a.kind !== 'npc').map((a) => ({
+      name: a.human ? 'You' : a.name, kind: a.kind, you: !!a.human, slug: a.slug === 'monster' ? (a.formSlug || '') : a.slug,
+      caught: !!a.caught, out: !a.alive && !a.caught, winner: winId != null ? a.id === winId : (winner === 'thieves' ? a.kind === 'thief' : a.kind === 'police'),
+    }))
     this.result.thieves = this.mode === 'killer' ? [] : this.agents.filter((a) => a.kind === 'thief').map((a) => ({ name: a.human ? 'You' : a.name, caught: !!a.caught }))
     if (youWon) sfx.win(); else if (!title) sfx.lose()
     this.revealThieves()

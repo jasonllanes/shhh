@@ -41,6 +41,23 @@ function drawFace(slug) {
   return url
 }
 
+// a full-length portrait (for the end-of-round cast reveal)
+function drawBody(slug) {
+  const W = 150, H = 230
+  R.setSize(W, H); cam.aspect = W / H; cam.updateProjectionMatrix()
+  const actor = new Actor(slug, { scale: 1 })
+  actor.mixer.update(0.7)                                           // (a few frames into the idle clip, so it is not in the bind pose)
+  actor.root.rotation.y = 0.35
+  scene.add(actor.root)
+  const box = new THREE.Box3().setFromObject(actor.root), h = box.max.y - box.min.y, mid = box.min.y + h * 0.5
+  const dist = (h * 0.58) / Math.tan(THREE.MathUtils.degToRad(14))
+  cam.position.set(0, mid + h * 0.04, dist); cam.lookAt(0, mid, 0)
+  const url = snap()
+  scene.remove(actor.root); actor.dispose()
+  R.setSize(112, 112); cam.aspect = 1; cam.updateProjectionMatrix()
+  return url
+}
+
 const cache = new Map(), queue = []
 let busy = false
 function pump() {
@@ -57,3 +74,4 @@ const job = (id, fn) => { if (!cache.has(id)) cache.set(id, new Promise((res) =>
 
 export const objectThumb = (key) => job('o:' + key, () => drawObject(key))
 export const faceThumb = (slug) => job('f:' + slug, () => drawFace(slug))
+export const bodyThumb = (slug) => job('b:' + slug, () => drawBody(slug))

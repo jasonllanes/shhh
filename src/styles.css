@@ -783,3 +783,20 @@ body.touch .announce.big { top: 30%; font-size: 0.8em; }
 .hurt-edges .e.left { top: 0; bottom: 0; left: 0; width: 18%; opacity: calc(var(--k) * var(--left)); background: linear-gradient(90deg, #e0102a, rgba(224, 16, 42, 0)); }
 .hurt-edges .e.right { top: 0; bottom: 0; right: 0; width: 18%; opacity: calc(var(--k) * var(--right)); background: linear-gradient(270deg, #e0102a, rgba(224, 16, 42, 0)); }
 .low-hp { }
+
+/* the end-of-round cast reveal */
+.cast-wrap { z-index: 13; }
+.cast-modal { width: min(46em, 96vw); }
+.cast-groups { display: flex; flex-direction: column; gap: 0.5em; max-height: 68vh; overflow: auto; padding: 0.2em 0.3em; }
+.cast-group h3 { margin: 0 0 0.3em; }
+.cast-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.7em; }
+.cast-card { display: flex; flex-direction: column; align-items: center; gap: 0.15em; padding: 0.35em 0.6em 0.3em; border-radius: 0.9em; background: rgba(255, 246, 224, 0.9); border: 0.14em solid var(--cocoa-2, #8a6a4a); min-width: 6.4em; }
+.cast-card img, .cast-card .cast-ph { height: 8.6em; width: auto; display: grid; place-items: center; }
+.cast-card .cast-name { font-weight: 800; font-size: 1.05em; padding: 0.05em 0.7em; border-radius: 1em; background: var(--ink, #3a2542); color: #fff; max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cast-card.thief .cast-name { background: #b23a74; }
+.cast-card.police .cast-name { background: #2f6ac4; }
+.cast-card.you { box-shadow: 0 0 0 0.2em #ffd23f; }
+.cast-card .cast-tag { font-size: 0.8em; font-weight: 700; opacity: 0.8; }
+.cast-card.winner { border-color: #3ddc6a; } .cast-card.winner .cast-tag { color: #1f9a45; opacity: 1; }
+.cast-card.caught, .cast-card.out { filter: grayscale(0.55); }
+@media (max-height: 560px), (orientation: landscape) and (pointer: coarse) { .cast-card img, .cast-card .cast-ph { height: 5.6em; } .cast-card { min-width: 4.6em; padding: 0.2em 0.4em; } .cast-groups { max-height: calc(100dvh - 7em); } }
