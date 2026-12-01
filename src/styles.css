@@ -602,11 +602,11 @@ button.ws-face { cursor: pointer; }
 .seg button { font: inherit; font-weight: 600; font-size: 0.9em; padding: 0.1em 0.8em 0.15em; border: 0; background: transparent; color: var(--cocoa); cursor: pointer; outline: none; white-space: nowrap; }
 .seg button.on { background: var(--lime); color: #34410a; }
 .layout-editor { position: fixed; inset: 0; z-index: 40; background: rgba(40, 20, 50, 0.72); }
-.le-bar { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 0.5em; flex-wrap: wrap; justify-content: center; padding: 0.3em 0.8em 0.4em; max-width: 96vw; }
+.le-bar { position: absolute; z-index: 60; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 0.5em; flex-wrap: wrap; justify-content: center; padding: 0.3em 0.8em 0.4em; max-width: 96vw; }
 
 /* ───────────────────────── Touch screen ───────────────────────── */
 .touch-ui { position: fixed; inset: 0; z-index: 5; pointer-events: none; touch-action: none; }
-.touch-ui.editing { z-index: 41; pointer-events: auto; }
+.touch-ui.editing { z-index: 41; pointer-events: none; }        /* (only the buttons themselves take touches while editing, so the toolbar stays reachable) */
 .touch-look { position: absolute; inset: 0; pointer-events: auto; touch-action: none; }
 .tpos { position: absolute; width: 0; height: 0; pointer-events: none; }
 .tbtn { position: absolute; left: -2.6em; top: -2.6em; width: 5.2em; height: 5.2em; border-radius: 50%; border: 0.2em solid var(--ink); border-bottom-width: 0.34em; background: rgba(255, 243, 223, 0.78); color: var(--ink); font: inherit; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; pointer-events: auto; touch-action: none; outline: none; user-select: none; -webkit-user-select: none; box-shadow: 0 0.2em 0.5em rgba(40, 20, 50, 0.4); transition: transform 0.08s, background 0.1s; }
