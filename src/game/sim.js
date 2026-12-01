@@ -1501,7 +1501,16 @@ export class Sim {
   announceCatch(t, by, how) {
     const who = (a) => (!a ? 'An officer' : a.human ? 'You' : a.name), me = t.human
     const tn = me ? 'you' : t.name, bn = who(by)
-    if (how === 'stab') { this.announce(me ? 'You were taken out!' : `${t.name} was taken out!`, this.toGo(), 'bad', 'warningCircle'); return }
+    if (how === 'stab') {
+      const left = this.freeThieves()
+      if (this.mode === 'killer' && left.length === 1) {                      // everybody else is out: a banner for all, and a special one for whoever is left
+        const w = left[0]
+        if (w.human) this.announce('You are the last man standing!', 'Everybody else is out', 'good', 'tickV2', true)
+        else this.announce('One man standing!', `${w.name} is the last one alive${me ? ' · you were taken out' : ''}`, me ? 'bad' : 'good', 'sword', true)
+        return
+      }
+      this.announce(me ? 'You were taken out!' : `${t.name} was taken out!`, this.toGo(), 'bad', 'warningCircle'); return
+    }
     const sanity = this.mode === 'sanity'
     // the big centre-screen call-out: "The Police busted a thief!" (who did it and who it was goes in the small line)
     this.announce(`The Police busted ${me ? 'you' : sanity ? 'a ghost' : 'a thief'}!`,
