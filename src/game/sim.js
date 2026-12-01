@@ -824,7 +824,7 @@ export class Sim {
     const guest = this.net && !this.isAuth                    // online guests only ask: the host rules on every shot
     if (target.kind === 'npc') {
       target.alive = false; target.speed = 0; this.clearPose(target); this.releasePost(target)
-      target.actor.target.fall = 1; target.actor.frozen = false
+      target.actor.frozen = false; this.bloodHit(target, false); target.fallAt = this.time + 0.45          // (a flinch and a little blood first, then they lie down)
       this.fx.burst(target.x, 1.0, target.z, '#ff7a90', 12, 3)
       if (guest) this.net.toHost({ t: 'in', k: 'shot', s: shooter.id, npc: true })
       else this.wrongShot(shooter)
@@ -859,7 +859,7 @@ export class Sim {
   }
   applyHurt(t, hp) {
     t.hp = hp
-    this.fx.burst(t.x, 1.1, t.z, '#ff4d6d', 7, 2.2)
+    this.bloodHit(t, false)
     if (t.human) { this.hurtT = 0.7; sfx.gasp() }
   }
 
@@ -955,11 +955,18 @@ export class Sim {
     if (t.caught) return
     t.caught = true; t.stealing = false; t.stealP = 0; t.speed = 0; t.path = []
     this.clearPose(t); this.releasePost(t)
-    t.actor.target.steal = 0; t.actor.target.surrender = 1
+    t.actor.target.steal = 0
     t.actor.hold('carry', null)
     if (t.tb?.target) { t.tb.target.claimed = null }
-    this.fx.burst(t.x, 1.6, t.z, '#ffd23f', 22, 4, 1.3); this.fx.ring(t.x, t.z, '#ff7aa8', 5, 1)
-    sfx.busted()
+    if (how === 'stab') {                                       // Serial Killer Mode: stabbed - a flinch, blood, and down they go (hands stay down)
+      t.actor.target.surrender = 0
+      this.bloodHit(t, true); t.fallAt = this.time + 0.55
+      sfx.lose()
+    } else {                                                    // busted by the police: hands up
+      t.actor.target.surrender = 1
+      this.fx.burst(t.x, 1.6, t.z, '#ffd23f', 22, 4, 1.3); this.fx.ring(t.x, t.z, '#ff7aa8', 5, 1)
+      sfx.busted()
+    }
     const witness = how === 'witness'
     const bn = by?.name || 'An officer'
     if (how === 'stab') this.toast(t.human ? 'You were taken out!' : `${t.name} was taken out!`, 'bad', 'warningCircle')
@@ -978,7 +985,36 @@ export class Sim {
   }
 
   // a big banner for everybody: who was caught or spotted, and how many are still to go
-  announce(title, sub, tone = 'good', icon = 'sword') { this.cb.announce?.({ id: Math.random(), title, sub, tone, icon }) }
+  // a hit that draws blood: the victim flinches (the Hit_Head clip), blood sprays, and a puddle spreads on the floor
+  bloodHit(t, big) {
+    t.hitT = 0.6
+    this.fx.burst(t.x, 1.4, t.z, '#c1121f', big ? 30 : 12, big ? 4.4 : 3, big ? 1.25 : 1)
+    this.fx.burst(t.x, 1.0, t.z, '#7a0a14', big ? 14 : 5, big ? 2.8 : 2, 1)
+    this.bloodSplat(t.x, t.z, big ? 1.1 : 0.45)
+    if (big) for (let i = 0; i < 4; i++) this.bloodSplat(t.x + (Math.random() - 0.5) * 2.2, t.z + (Math.random() - 0.5) * 2.2, 0.15 + Math.random() * 0.3)
+    if (t.human) { this.hurtT = 0.7; sfx.gasp() }
+  }
+  bloodSplat(x, z, r) {
+    if (!this.bloodGroup) { this.bloodGroup = new THREE.Group(); this.root.add(this.bloodGroup); this.blood = [] }
+    const mt = new THREE.MeshBasicMaterial({ color: Math.random() < 0.5 ? '#8a0f1c' : '#a3121f', transparent: true, opacity: 0.88, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })
+    const m = new THREE.Mesh(new THREE.CircleGeometry(1, 18), mt)
+    m.rotation.x = -Math.PI / 2; m.rotation.z = Math.random() * 6.28
+    m.scale.set(0.01, 0.01 * (0.7 + Math.random() * 0.5), 1)
+    m.position.set(x, groundHeight(x, z) + 0.035 + this.blood.length * 0.0006, z)
+    this.bloodGroup.add(m)
+    this.blood.push({ m, r, t: 0, sy: 0.7 + Math.random() * 0.5 })
+    if (this.blood.length > 30) { const o = this.blood.shift(); this.bloodGroup.remove(o.m); o.m.geometry.dispose(); o.m.material.dispose() }
+  }
+  updateBlood(dt) {
+    for (const b of this.blood || []) {
+      if (b.t >= 1) continue
+      b.t = Math.min(1, b.t + dt / 0.9)
+      const e = 1 - Math.pow(1 - b.t, 3)
+      b.m.scale.set(b.r * e, b.r * e * b.sy, 1)
+    }
+  }
+
+  announce(title, sub, tone = 'good', icon = 'sword', big = false) { this.cb.announce?.({ id: Math.random(), title, sub, tone, icon, big }) }
   toGo() {
     const n = this.freeThieves().length, ghost = this.mode === 'sanity'
     if (this.mode === 'killer') return n <= 1 ? 'One player left standing!' : `${n} players still in`
@@ -988,9 +1024,11 @@ export class Sim {
   announceCatch(t, by, how) {
     const who = (a) => (!a ? 'An officer' : a.human ? 'You' : a.name), me = t.human
     const tn = me ? 'you' : t.name, bn = who(by)
-    const title = how === 'stab' ? (me ? 'You were taken out!' : `${t.name} was taken out!`)
-      : how === 'witness' ? `${bn} caught ${tn} red-handed!` : `${bn} shot ${me ? 'you' : `the ${this.mode === 'sanity' ? 'ghost' : 'thief'} ${t.name}`}!`
-    this.announce(title, this.toGo(), how === 'stab' || me ? 'bad' : 'good', how === 'stab' ? 'warningCircle' : 'sword')
+    if (how === 'stab') { this.announce(me ? 'You were taken out!' : `${t.name} was taken out!`, this.toGo(), 'bad', 'warningCircle'); return }
+    const sanity = this.mode === 'sanity'
+    // the big centre-screen call-out: "The Police busted a thief!" (who did it and who it was goes in the small line)
+    this.announce(`The Police busted ${me ? 'you' : sanity ? 'a ghost' : 'a thief'}!`,
+      `${bn} ${how === 'witness' ? 'caught' : 'shot'} ${tn}${how === 'witness' ? ' red-handed' : ''} · ${this.toGo()}`, me ? 'bad' : 'good', 'sword', true)
   }
 
   eliminatePolice(p, why) {
@@ -1003,10 +1041,12 @@ export class Sim {
   applyEliminate(p, why) {
     if (!p.alive) return
     p.alive = false; p.speed = 0; p.path = []; this.clearPose(p)
-    p.actor.target.aim = 0; p.actor.hold('gun', null); p.actor.target.fall = 1
-    this.fx.burst(p.x, 1.2, p.z, '#ffffff', 16, 3.4)
+    p.actor.target.aim = 0; p.actor.hold('gun', null)
+    if (why === 'killed') { this.bloodHit(p, true); p.fallAt = this.time + 0.55 }          // the ghosts' strike: a flinch, blood, and then down they go
+    else { p.actor.target.fall = 1; this.fx.burst(p.x, 1.2, p.z, '#ffffff', 16, 3.4) }
     sfx.lose()
     this.toast(why === 'killed' ? (p.human ? 'The ghosts got you!' : `${p.name} was taken by the ghosts!`) : p.human ? 'You shot an innocent villager!' : `${p.name} shot an innocent villager and is out!`, 'bad', 'warningCircle')
+    if (why === 'innocent') this.announce('The Police shot a citizen!', `${p.human ? 'You' : p.name} hit an innocent villager and ${p.human ? 'are' : 'is'} out`, 'bad', 'warningCircle', true)
     if (p.human) {
       if (this.net) this.beginSpectate(p)
       else {
@@ -1708,7 +1748,7 @@ export class Sim {
     if (this.morphQ && (this.morphQ.t -= dt) <= 0) { const q = this.morphQ; this.morphQ = null; this.morphGhosts(q.on) }
     this.dark += ((this.mode === 'sanity' && this.ghostT > 0 ? 1 : 0) - this.dark) * Math.min(1, dt * 1.5)
     if (this.hurtT > 0) this.hurtT -= dt
-    for (const t of this.agents) { if (t.spotted > 0) t.spotted -= dt; if (t.slowT > 0) t.slowT -= dt; if (t.blindT > 0) t.blindT -= dt }
+    for (const t of this.agents) { if (t.spotted > 0) t.spotted -= dt; if (t.slowT > 0) t.slowT -= dt; if (t.blindT > 0) t.blindT -= dt; if (t.hitT > 0) t.hitT -= dt; if (t.fallAt && this.time >= t.fallAt) { t.fallAt = 0; t.actor.target.fall = 1 } }
     if (this.mode === 'sanity' && !this.demo) { if (this.isAuth) { if (playing) this.sanityTick(dt) } else if (this.ghostT > 0) this.ghostT = Math.max(0, this.ghostT - dt) }
     for (let i = this.alerts.length - 1; i >= 0; i--) {
       const al = this.alerts[i]; al.t -= dt
@@ -1721,6 +1761,7 @@ export class Sim {
     for (const a of this.agents) this.applyActor(a, dt)
     this.updateLoot(dt)
     this.updateHides(dt)
+    this.updateBlood(dt)
     this.updateMarkers(dt)
     this.updateGhostGlow()
     if (this.reveal) this.updateReveal(dt)
@@ -1832,7 +1873,9 @@ export class Sim {
     if (a.human || a.net === 'human') this.applyCarry(a)
     // pick the base animation
     let name = a.idleAnim, ts = 1
-    if (!a.alive || a.caught) { name = a.caught ? 'Idle' : 'Idle' }
+    if (a.hitT > 0) { name = 'Hit_Head'; ts = 0.8; act.target.lean = -0.45 * Math.min(1, a.hitT / 0.35); a.hitLean = true }      // just hit: flinch and arch back (also while falling)
+    else if (a.hitLean) { a.hitLean = false; act.target.lean = 0 }
+    else if (!a.alive || a.caught) { name = a.caught ? 'Idle' : 'Idle' }
     else if (a.emoting) name = 'Talk'
     else if (a.speed > 0.2) { if (a.speed > 3.2) { name = 'Run'; ts = a.speed / 4.4 } else { name = 'Walk'; ts = Math.max(0.6, a.speed / 1.65) } }
     else if (a.workAnim) name = a.workAnim

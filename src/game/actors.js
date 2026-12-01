@@ -22,7 +22,7 @@ export const defaultCast = (mapId) => (mapId === 'office'
   : { civ: MEDIEVAL_VILLAGERS, pol: MEDIEVAL_POLICE })
 const ALL = [...ALL_VILLAGERS, ...ALL_POLICE]
 
-export const assets = { chars: {}, anims: { m: [], f: [] }, restPelvis: {}, gunScene: null, bowScene: null, arrowScene: null, ready: false }
+export const assets = { chars: {}, anims: { m: [], f: [] }, extra: {}, restPelvis: {}, gunScene: null, bowScene: null, arrowScene: null, ready: false }
 
 const BASE = import.meta.env.BASE_URL
 export async function loadAssets(onProgress) {
@@ -32,6 +32,7 @@ export async function loadAssets(onProgress) {
   const loader = new GLTFLoader(mgr)
   const load = (f) => loader.loadAsync(`${BASE}models/${f}`)
   const manifest = await (await fetch(`${BASE}models/characters.json`)).json()
+  try { assets.extra = await (await fetch(`${BASE}models/anim_extra.json`)).json() } catch { assets.extra = {} }       // clips from the Universal Animation Library (tools/retarget_ual.py)
   const [am, af, gun, bow, arrow, ...chars] = await Promise.all([load('anims_m.glb'), load('anims_f.glb'), load('guns/pistol.glb'), load('guns/bow.glb'), load('guns/arrow.glb'), ...ALL.map((s) => load(manifest[s].file))])
   assets.gunScene = gun.scene; assets.bowScene = bow.scene; assets.arrowScene = arrow.scene
   assets.anims.m = am.animations
@@ -85,6 +86,20 @@ function clipsFor(slug) {
       tracks.push(t)
     }
     out[c.name] = new THREE.AnimationClip(c.name, c.duration, tracks)
+  }
+  // clips retargeted from the Universal Animation Library: quaternions per bone (absolute local rotations) and the pelvis' change from rest
+  for (const [name, c] of Object.entries(assets.extra || {})) {
+    const set = c[g]; if (!set) continue
+    const tracks = []
+    for (const [bone, tr] of Object.entries(set)) {
+      tracks.push(new THREE.QuaternionKeyframeTrack(`${bone}.quaternion`, c.times, tr.q.flat()))
+      if (tr.pos && bone === 'pelvis') {
+        const v = []
+        for (const d of tr.pos) v.push(pelvis.position.x + d[0] * k, pelvis.position.y + d[1] * k, pelvis.position.z + d[2] * k)
+        tracks.push(new THREE.VectorKeyframeTrack('pelvis.position', c.times, v))
+      }
+    }
+    out[name] = new THREE.AnimationClip(name, c.duration, tracks)
   }
   clipCache.set(key, out)
   return out
@@ -261,7 +276,8 @@ export class Actor {
     this.actions = {}
     for (const [name, clip] of Object.entries(clips)) {
       const act = this.mixer.clipAction(clip)
-      act.setLoop(name === 'Jump' ? THREE.LoopOnce : THREE.LoopRepeat)
+      act.setLoop(name === 'Jump' || name === 'Hit_Head' ? THREE.LoopOnce : THREE.LoopRepeat)
+      if (name === 'Hit_Head') act.clampWhenFinished = true
       this.actions[name] = act
     }
     this.cur = null
