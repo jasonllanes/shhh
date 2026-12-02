@@ -240,7 +240,7 @@ export class Sim {
       this.addHides()
 
       const killer = this.mode === 'killer'
-      const nPolice = killer ? 0 : s.police, nThieves = killer ? Math.max(2, s.thieves) : s.thieves     // Serial Killer Mode: everybody is a player, no police
+      const nPolice = killer ? 0 : s.police, nThieves = killer ? Math.max(2, s.thieves) : s.thieves     // Steal or Die Mode: everybody is a player, no police
       let humanRole = this.match ? null : killer ? 'thief' : s.role === 'random' ? pick(['thief', 'police']) : s.role
       this.humanRole = humanRole
       const police = [], thieves = []
@@ -413,7 +413,7 @@ export class Sim {
     return !segmentBlocked(p.x, p.z, t.x, t.z)
   }
 
-  // may this character fire (police; in Serial Killer Mode everybody)
+  // may this character fire (police; in Steal or Die Mode everybody)
   // (Sanity Mode: the citizen carries no weapon at all; only the ghosts can fire, and only in ghost time)
   // Sanity Mode, ghost time: a ghost turns into a monster and can do one thing only: claw at the citizen
   isMonster(a) { return this.mode === 'sanity' && this.ghostT > 0 && a.kind === 'thief' }
@@ -1128,7 +1128,7 @@ export class Sim {
   // ------------------------------------------------------------- rules ----
   // ---- the slow-motion finishing blow --------------------------------------------------------------------------------------
   // Steal Mode: the last officer shoots a villager ('wrong') or any officer shoots the last free thief ('catch').
-  // Serial Killer Mode: the stab that leaves one player standing ('stab'). Sanity Mode: a monster claws the last citizen ('claw').
+  // Steal or Die Mode: the stab that leaves one player standing ('stab'). Sanity Mode: a monster claws the last citizen ('claw').
   // The host decides and tells everybody ('cine'); every screen then plays the same scene, and the host applies the outcome when it ends.
   wantsCine(a, v, dmg = 0) {
     if (this.demo || this.cine || this.status !== 'playing' || (this.net && !this.isAuth) || !a || !v || !a.alive) return null
@@ -1316,7 +1316,7 @@ export class Sim {
     this.fx.burst(p.x, 1.1, p.z, '#ffffff', 10, 2.4)
   }
 
-  // Serial Killer Mode: a quiet knife. You have to be right next to someone (and facing them); it takes three stabs; nothing flashes
+  // Steal or Die Mode: a quiet knife. You have to be right next to someone (and facing them); it takes three stabs; nothing flashes
   // or bangs, so nobody can tell who did it.
   // who a stab would hit right now: the nearest player or villager within 2.3 m, roughly in front of where you are looking
   stabTargetOf(a) {
@@ -1384,7 +1384,7 @@ export class Sim {
     else if (t.kind === 'police' && this.ghostT > 0) this.eliminatePolice(t, 'killed')
   }
 
-  // a villager was hit: the police are out (Steal), the shooter is slowed (Serial Killer), the citizen's sanity jumps (Sanity)
+  // a villager was hit: the police are out (Steal), the shooter is slowed (Steal or Die), the citizen's sanity jumps (Sanity)
   wrongShot(p) {
     if (this.mode === 'killer') { this.netEmit({ k: 'slow', s: p.id }); this.applySlow(p) }
     else if (this.mode === 'sanity') this.bumpSanity(25)

@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 
 export const DEFAULT_SETTINGS = {
-  mode: 'steal',       // 'steal' | 'killer' (Serial Killer) | 'sanity'
+  mode: 'steal',       // 'steal' | 'killer' (Steal or Die) | 'sanity'
   rules: 'classic',    // the ruleset on top of the mode: classic | infection | tagwar | race | sod | sanity (see modes.js)
   elimEvery: 60,       // Steal or Die: seconds between eliminations
   roles: 'choose',     // online: 'choose' (pick a seat) | 'random' (drawn at the start)

@@ -28,7 +28,7 @@ export function normalizeSettings(s = {}) {
     map: MAPS.includes(s.map) ? s.map : d.map,
     variant: s.variant === 2 && !s.custom ? 2 : 1,
     custom: cleanCustom(s.custom), customId: s.custom && s.customId ? String(s.customId).slice(0, 24) : null,      // a Map Workshop map travels with the room
-    thieves: mode === 'killer' ? clampInt(s.thieves, 2, 8, 4) : clampInt(s.thieves, 1, 8, d.thieves),     // (Serial Killer Mode: this is the number of players)
+    thieves: mode === 'killer' ? clampInt(s.thieves, 2, 8, 4) : clampInt(s.thieves, 1, 8, d.thieves),     // (Steal or Die Mode: this is the number of players)
     police: mode === 'killer' ? 0 : clampInt(s.police, 1, 4, d.police),
     npcs: clampInt(s.npcs, 10, 80, d.npcs),
     loot: clampInt(s.loot, 3, 10, d.loot),

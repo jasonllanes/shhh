@@ -48,9 +48,9 @@ Both views capture the mouse (click the game once). Third person: mouse wheel zo
 * **Cast and weapons by map:** the **Office** keeps the modern characters and the police pistol; the **Whispering Forest** and the **Dungeon** use the medieval folk, with the **King** as the police carrying a **bow and arrow** (arrows fly to the target; first person shows the bow).
 
 * **Steal Mode** – thieves vs police (as described above).
-* **Serial Killer Mode** – no police; everybody is a villager-lookalike racing to steal *and* hunting each other. Shoot a rival to eliminate them; shoot a villager and you are slowed down for 5 s. First to steal enough, or the last one standing, wins.
+* **Steal or Die Mode** (the former Serial Killer mode) – no police; everybody is a villager-lookalike racing to steal *and* hunting each other. Shoot a rival to eliminate them; shoot a villager and you are slowed down for 5 s. First to steal enough, or the last one standing, wins.
 * **Sanity Mode** – the police is a *citizen* with **no weapon**: they do the tasks (maths / sequence / ordering puzzles, press **E** at a task; a done task turns green) and win when every task is finished. The thieves are *ghosts* and never do tasks: they hold **E** at a finished task to *spoil* it, so the citizen has to go back and redo it. Ghost bodies blink and glow **red** in the citizen's view. The citizen's sanity rises with time (finished tasks calm it, spoiled ones rattle it); at 100 it is **ghost time** (20 s) and the ghosts can kill the citizen. Ghosts win by killing the citizen or when time runs out.
-* **Serial Killer knife:** you stab people next to you (3 stabs to take someone out, silent, no marker), so a rival has to be close; stabbing a villager slows you down.
+* **Steal or Die knife:** you stab people next to you (3 stabs to take someone out, silent, no marker), so a rival has to be close; stabbing a villager slows you down.
 * **Team list:** the HUD names your fellow thieves / fellow police.
 * **Talking:** look at a villager (blue ring) and press **Q** to walk over and chat; hold **Q** to gesture.
 * **Online ghosts:** when you are caught, shot or killed you become a ghost: fly with WASD/Space/C, press **G** to switch between free camera, the police's view and the other players' views, **Tab** for the next one. The HUD lists the players (never their roles).
