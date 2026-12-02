@@ -15,9 +15,10 @@ export const AGENT_R = 0.42
 export const world = {}
 
 export function loadMap(id, seed = 1, custom = null, opts = {}) {
+  const variant = opts.variant === 2 ? 2 : 1                           // version 1 is the original layout of each map, version 2 a different one
   for (let attempt = 0; attempt < 12; attempt++) {
     for (const k of Object.keys(world)) delete world[k]
-    Object.assign(world, { id, colliders: [], posts: [], lootSpots: [], zones: [], doors: [], hides: [], gates: [] })
+    Object.assign(world, { id, variant, colliders: [], posts: [], lootSpots: [], zones: [], doors: [], hides: [], gates: [] })
     const ctx = {
       world,
       circle: (x, z, r, low = false) => world.colliders.push({ type: 'circle', x, z, r, low }),
@@ -25,6 +26,7 @@ export function loadMap(id, seed = 1, custom = null, opts = {}) {
       doorBox: (x, z, hw, hd, rot, door) => world.colliders.push({ type: 'box', x, z, hw, hd, rot, low: false, door }),
       post: (p) => world.posts.push({ id: world.posts.length, dur: [4, 9], ...p }),
       seed: seed + attempt,
+      variant,
     }
     world.cfg = id === 'dungeon' ? buildDungeonMap(ctx) : id === 'office' ? buildOfficeMap(ctx) : buildForestMap(ctx)
     BOUNDS = world.cfg.bounds

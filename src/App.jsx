@@ -63,6 +63,7 @@ export default function App() {
       const auto = q.get('autostart')            // dev shortcut:  ?autostart=thief|police
       if (auto) {
         if (q.get('map')) st.setSettings({ map: q.get('map') })
+        if (q.get('variant')) st.setSettings({ variant: +q.get('variant') === 2 ? 2 : 1 })
         if (q.get('view')) st.setSettings({ view: q.get('view') })
         if (q.get('mode')) st.setSettings({ mode: q.get('mode') })
         if (q.get('loot')) st.setSettings({ loot: +q.get('loot') })

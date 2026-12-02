@@ -800,3 +800,39 @@ body.touch .announce.big { top: 30%; font-size: 0.8em; }
 .cast-card.winner { border-color: #3ddc6a; } .cast-card.winner .cast-tag { color: #1f9a45; opacity: 1; }
 .cast-card.caught, .cast-card.out { filter: grayscale(0.55); }
 @media (max-height: 560px), (orientation: landscape) and (pointer: coarse) { .cast-card img, .cast-card .cast-ph { height: 5.6em; } .cast-card { min-width: 4.6em; padding: 0.2em 0.4em; } .cast-groups { max-height: calc(100dvh - 7em); } }
+
+/* Choose Map: the current map as a preview card, and the picker (a row per map, version 1 and 2, the highlighted preview as the background) */
+.mapsum { position: relative; min-height: 7.2em; border-radius: 0.9em; border: 0.16em solid var(--ink, #3a2542); background: center / cover no-repeat #3a2542; overflow: hidden; display: flex; align-items: flex-end; justify-content: space-between; gap: 0.5em; padding: 0.4em; box-shadow: 0 0.15em 0 rgba(40, 20, 50, 0.3); }
+.mapsum .ms-shade { color: #fff; text-shadow: 0 0.08em 0.3em #000; padding: 0.15em 0.5em; border-radius: 0.6em; background: rgba(30, 14, 40, 0.55); }
+.mapsum .ms-name { font-weight: 800; font-size: 1.15em; line-height: 1.1; }
+.mapsum .ms-ver { font-size: 0.85em; font-weight: 700; color: #ffe27a; }
+.mapmodal { position: fixed; inset: 0; z-index: 35; display: grid; place-items: center; animation: fade-in 0.2s both; }
+.mapmodal .mm-bg { position: absolute; inset: 0; background: center / cover no-repeat #1b1224; transition: background-image 0.2s; transform: scale(1.04); }
+.mapmodal .mm-shade { position: absolute; inset: 0; background: radial-gradient(circle at 50% 45%, rgba(20, 8, 30, 0), rgba(20, 8, 30, 0.5)); }
+.mm-panel { position: relative; width: min(46em, 94vw); max-height: calc(100dvh - 1em); display: flex; flex-direction: column; padding: 0.5em 0.6em 0.6em; background: rgba(255, 246, 224, 0.84); backdrop-filter: blur(3px); border: 0.2em solid var(--ink, #3a2542); border-radius: 1.1em; box-shadow: 0 0.5em 1.5em rgba(0, 0, 0, 0.5); animation: pop-in 0.4s cubic-bezier(0.3, 1.4, 0.5, 1) both; }
+.mm-title { text-align: center; font-weight: 900; font-size: 1.5em; color: var(--ink, #3a2542); margin-bottom: 0.15em; }
+.mm-rows { overflow: auto; display: flex; flex-direction: column; gap: 0.6em; padding: 0.3em 0.5em; min-height: 0; }
+.mm-row { display: grid; gap: 0.25em; }
+.mm-fam { display: flex; align-items: center; gap: 0.4em; font-weight: 800; font-size: 1.1em; }
+.mm-fam img { height: 1.4em; }
+.mm-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6em; }
+.mm-card { position: relative; aspect-ratio: 16 / 7; border-radius: 0.8em; border: 0.18em solid var(--cocoa-2, #8a6a4a); background: center / cover no-repeat #3a2542; cursor: pointer; padding: 0; overflow: hidden; display: flex; align-items: flex-end; font: inherit; text-align: left; transition: transform 0.12s; }
+.mm-card:hover { transform: translateY(-0.1em); }
+.mm-card.hi { border-color: #ffd23f; box-shadow: 0 0 0 0.2em rgba(255, 210, 63, 0.55); }
+.mm-card.small { aspect-ratio: 16 / 9; }
+.mm-lab { width: 100%; display: flex; flex-direction: column; gap: 0.05em; color: #fff; padding: 0.3em 0.6em; background: linear-gradient(0deg, rgba(20, 8, 30, 0.85), rgba(20, 8, 30, 0)); text-shadow: 0 0.06em 0.2em #000; }
+.mm-lab b { font-size: 1.05em; }
+.mm-lab small { font-size: 0.78em; opacity: 0.9; font-weight: 600; }
+.mm-cur { position: absolute; top: 0.3em; right: 0.4em; font-style: normal; font-size: 0.75em; font-weight: 800; padding: 0.05em 0.6em; border-radius: 1em; background: #3ddc6a; color: #123; }
+.mm-foot { display: flex; align-items: center; justify-content: space-between; gap: 0.6em; margin-top: 0.4em; padding: 0 0.4em 0.1em; }
+.mm-pick { font-weight: 800; text-align: center; flex: 1; font-size: 0.95em; }
+@media (max-height: 560px), (orientation: landscape) and (pointer: coarse) {
+  .mm-panel { width: min(62em, 98vw); padding: 0.3em 0.5em 0.4em; }
+  .mm-title { font-size: 1.1em; margin: 0; }
+  .mm-rows { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5em; }
+  .mm-cards { grid-template-columns: 1fr; gap: 0.4em; }
+  .mm-card { aspect-ratio: 16 / 7; }
+  .mm-lab { padding: 0.2em 0.45em; } .mm-lab small { display: none; }
+  .mm-fam { font-size: 0.95em; }
+  .mapsum { min-height: 5em; }
+}

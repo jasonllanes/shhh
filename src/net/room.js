@@ -13,7 +13,7 @@ import { getBackend, normCode, NetError } from './backend.js'
 import { clean as cleanCustom } from '../game/customMap.js'
 
 // ------------------------------------------------------------------ settings --
-export const ROOM_DEFAULTS = { mode: 'steal', roles: 'choose', map: 'forest', thieves: 1, police: 1, npcs: 40, loot: 5, minutes: 6, alerts: true, instant: false, flash: 2, swap: 1, bots: [] }
+export const ROOM_DEFAULTS = { mode: 'steal', roles: 'choose', map: 'forest', variant: 1, thieves: 1, police: 1, npcs: 40, loot: 5, minutes: 6, alerts: true, instant: false, flash: 2, swap: 1, bots: [] }
 const MAPS = ['forest', 'office', 'dungeon']
 const clampInt = (v, lo, hi, d) => (Number.isFinite(+v) ? Math.max(lo, Math.min(hi, Math.round(+v))) : d)
 export function normalizeSettings(s = {}) {
@@ -23,6 +23,7 @@ export function normalizeSettings(s = {}) {
     mode,
     roles: s.roles === 'random' ? 'random' : 'choose',            // players pick their seats, or the roles are drawn when the host starts
     map: MAPS.includes(s.map) ? s.map : d.map,
+    variant: s.variant === 2 && !s.custom ? 2 : 1,
     custom: cleanCustom(s.custom), customId: s.custom && s.customId ? String(s.customId).slice(0, 24) : null,      // a Map Workshop map travels with the room
     thieves: mode === 'killer' ? clampInt(s.thieves, 2, 8, 4) : clampInt(s.thieves, 1, 8, d.thieves),     // (Serial Killer Mode: this is the number of players)
     police: mode === 'killer' ? 0 : clampInt(s.police, 1, 4, d.police),

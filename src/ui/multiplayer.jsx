@@ -4,6 +4,7 @@ import { useNet, getRoom } from '../net/session.js'
 import { slotIds, slotKind } from '../net/room.js'
 import { Btn, Icon, Ribbon, Stepper, Toggle } from './kit.jsx'
 import { Setting, MAPS, VIEWS, MODES, MODE_INFO } from './screens.jsx'
+import { MapChooser } from './MapPicker.jsx'
 import { sfx, unlockAudio, startMusic } from '../game/sfx.js'
 import { requestLock, input } from '../game/input.js'
 import { useWorkshop, mapCards } from '../game/workshop.js'
@@ -194,15 +195,7 @@ export function RoomLobby() {
               </div>
               <div className="mode-info">{MODE_INFO[s.mode]}</div>
               <h3 className="col-h" style={{ marginTop: '0.6em' }}><Icon name="shop" /> Map</h3>
-              <div className="map-grid three">
-                {cards.map((m) => (
-                  <button key={m.cid} className={`map-card ${(s.customId || s.map) === m.cid ? 'sel' : ''}`} disabled={lock} onClick={() => { sfx.pop(); set({ map: m.base, custom: m.custom, customId: m.cid }) }}>
-                    <Icon name={m.icon} />
-                    <div><div className="nm">{m.name}</div><div className="ds">{m.desc}</div></div>
-                    {(s.customId || s.map) === m.cid && <Icon name="tickV2" className="tick" />}
-                  </button>
-                ))}
-              </div>
+              <MapChooser s={s} set={set} lock={lock} />
               <h3 className="col-h" style={{ marginTop: '0.9em' }}><Icon name="options" /> Rules</h3>
               <Setting icon="key" name={killer ? 'Players' : s.mode === 'sanity' ? 'Ghosts' : 'Thieves'} desc={killer ? 'Seats in the race' : 'Open seats for players'}><Stepper locked={lock} value={s.thieves} min={killer ? 2 : 1} max={8} onChange={(v) => set({ thieves: v })} /></Setting>
               {!killer && <Setting icon="armor" name={s.mode === 'sanity' ? 'Citizens' : 'Police'} desc="Open seats for players"><Stepper locked={lock} value={s.police} min={1} max={4} onChange={(v) => set({ police: v })} /></Setting>}

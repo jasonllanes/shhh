@@ -8,7 +8,8 @@ export const DEFAULT_SETTINGS = {
   aimMode: 'tap',      // aiming: 'tap' (right-click toggles the scope) | 'hold' (hold right-click)
   camFollow: true,     // third person: camera swings behind the character as you walk
   view: 'tps',         // 'tps' (free cursor, click to shoot) | 'fps' (crosshair + pistol)
-  map: 'forest',       // 'forest' | 'dungeon'
+  map: 'forest',       // 'forest' | 'office' | 'dungeon'
+  variant: 1,          // which version of the map: 1 (the original) or 2 (another layout)
   role: 'thief',       // 'thief' | 'police' | 'random'
   thieves: 1,
   police: 1,

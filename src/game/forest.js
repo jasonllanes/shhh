@@ -9,12 +9,12 @@ const cone = (r, h, seg = 7) => new THREE.ConeGeometry(r, h, seg)
 
 // The forest scene. Everything solid (trees, bushes, rocks, cabins, stalls, camps, lamps, dock…) is a real model from the
 // asset packs, placed by maps/forest.js. This file only adds what no model covers: ground, trails, water, fire and sky.
-export function buildForest() {
+export function buildForest(variant = 1) {
   const g = new THREE.Group()
   const rnd = mulberry32(42)
   const anim = { fireFlames: [], fireLight: [], cloud: [], water: null }
 
-  g.add(groundMesh(['#93cf66', '#7fba55', '#69a44b'], 58))
+  g.add(groundMesh(variant === 2 ? ['#c8b35c', '#b79d4c', '#a38a41'] : ['#93cf66', '#7fba55', '#69a44b'], 58))
 
   const pad = (n) => ({ polygonOffset: true, polygonOffsetFactor: -n, polygonOffsetUnits: -n })
   for (const p of world.paths) {

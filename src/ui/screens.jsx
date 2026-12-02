@@ -6,6 +6,7 @@ import { requestLock, input } from '../game/input.js'
 import { useWorkshop, mapCards } from '../game/workshop.js'
 import { workshopUnlocked, checkWorkshopPassword } from '../game/workshopAuth.js'
 import { useControlMode } from '../game/controls.js'
+import { MapChooser } from './MapPicker.jsx'
 
 // On a touch screen there are no keys: hints name the on-screen buttons instead
 const TOUCH_NAME = { E: 'Use', Q: 'Talk', C: 'Sit', V: 'View', Tab: 'Next' }
@@ -216,15 +217,7 @@ export function Lobby() {
               </div>
               <div className="mode-info">{MODE_INFO[s.mode]}</div>
               <h3 className="col-h" style={{ marginTop: '0.6em' }}><Icon name="shop" /> Map</h3>
-              <div className="map-grid three">
-                {cards.map((m) => (
-                  <button key={m.cid} className={`map-card ${(s.customId || s.map) === m.cid ? 'sel' : ''}`} onClick={() => { sfx.pop(); setSettings({ map: m.base, custom: m.custom, customId: m.cid }) }}>
-                    <Icon name={m.icon} />
-                    <div><div className="nm">{m.name}</div><div className="ds">{m.desc}</div></div>
-                    {(s.customId || s.map) === m.cid && <Icon name="tickV2" className="tick" />}
-                  </button>
-                ))}
-              </div>
+              <MapChooser s={s} set={setSettings} />
               <h3 className="col-h" style={{ marginTop: '0.9em' }}><Icon name="options" /> Camera</h3>
               <div className="map-grid">
                 {VIEWS.map((m) => (

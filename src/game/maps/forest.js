@@ -10,7 +10,7 @@ import { GREEN_TREES, AUTUMN_TREES, DEAD_TREES, BUSHES, ROCKS, DECOR, treeScale 
 const TAU = Math.PI * 2
 const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a))
 
-export function buildForestMap({ world, circle, box, doorBox, post, seed }) {
+export function buildForestMap({ world, circle, box, doorBox, post, seed, variant = 1 }) {
   const rnd = mulberry32(((seed || 1) * 1597334677 + 31) >>> 0)
   const R = (a, b) => a + rnd() * (b - a)
   const RI = (a, b) => Math.floor(R(a, b + 1))
@@ -24,7 +24,7 @@ export function buildForestMap({ world, circle, box, doorBox, post, seed }) {
   })
   const pieces = world.pieces
   const phase = R(0, 100)
-  const biomeAutumn = (x, z) => Math.sin(x * 0.045 + phase) + Math.cos(z * 0.052 + phase * 1.7) + Math.sin((x + z) * 0.03 + phase * 0.6) > 1.25
+  const biomeAutumn = (x, z) => Math.sin(x * 0.045 + phase) + Math.cos(z * 0.052 + phase * 1.7) + Math.sin((x + z) * 0.03 + phase * 0.6) > (variant === 2 ? -0.7 : 1.25)          // (version 2: an autumn forest, mostly red and gold)
   const emit = (k, x, z, yaw = 0, s = 1, y = 0, extra) => pieces.push({ k, x, y, z, yaw, s, ...extra })
   const api = { emit, box, doorBox, doors: world.doors }
 
@@ -53,7 +53,8 @@ export function buildForestMap({ world, circle, box, doorBox, post, seed }) {
   const KINDS = shuffle(['lumber', 'forge', 'lake', 'cabinA', 'cabinB', 'market', 'picnic', 'stones', 'camp2'])
   const pois = KINDS.map((kind, i) => {
     const a = a0 + (i / KINDS.length) * TAU + R(-0.1, 0.1), rr = ringR + R(-2.5, 2.5)
-    const x = Math.sin(a) * rr, z = Math.cos(a) * rr
+    // version 2 spreads the places out along a wide oval (east-west) instead of a ring
+    const x = Math.sin(a) * rr * (variant === 2 ? 1.22 : 1), z = Math.cos(a) * rr * (variant === 2 ? 0.74 : 1)
     return { kind, x, z, rot: yawTo(x, z, 0, 0), r: kind === 'lake' ? 11 : 8.5, name: '' }
   })
 

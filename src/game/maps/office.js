@@ -23,7 +23,7 @@ const LOOT = {
   supply: ['lantern', 'compass', 'copper', 'map'], lounge: ['lamp', 'portrait', 'silks'], print: ['briefcase', 'silver', 'projector'], vault: ['goldstack', 'goldbar', 'nuggets', 'silver'],
 }
 
-export function buildOfficeMap({ world, box, doorBox, post, seed }) {
+export function buildOfficeMap({ world, box, doorBox, post, seed, variant = 1 }) {
   const rnd = mulberry32(((seed || 1) * 2246822519 + 13) >>> 0)
   const R = (a, b) => a + rnd() * (b - a)
   const pick = (arr) => arr[Math.floor(rnd() * arr.length)]
@@ -134,14 +134,16 @@ export function buildOfficeMap({ world, box, doorBox, post, seed }) {
 
   // --------------------------------------------------------------- floor ----
   const rooms = []
-  const colX = [-30, -15, 0, 15, 30]
+  // version 1: eight rooms (4 x 2). Version 2: six larger rooms (3 x 2) and a different colour scheme
+  const colX = variant === 2 ? [-30, -10, 10, 30] : [-30, -15, 0, 15, 30]
+  const nCols = colX.length - 1
   const order = shuffle([...THEMES])
   const pals = shuffle([2, 3, 5, 6, 1, 2, 5, 3])
-  for (let r = 0; r < 2; r++) for (let c = 0; c < 4; c++) {
+  for (let r = 0; r < 2; r++) for (let c = 0; c < nCols; c++) {
     const theme = order.shift()
     rooms.push({ theme, name: NAMES[theme], pal: pals.shift(), x0: colX[c], x1: colX[c + 1], z0: r ? HALL_S : Z0, z1: r ? Z1 : HALL_N, row: r, col: c, cx: (colX[c] + colX[c + 1]) / 2, cz: r ? (HALL_S + Z1) / 2 : (Z0 + HALL_N) / 2 })
   }
-  const HALL_PAL = 4
+  const HALL_PAL = variant === 2 ? 3 : 4
   const WALL_PAL = 1
   for (let ix = 0; ix < 24; ix++) for (let iz = 0; iz < 16; iz++) {
     const cx = X0 + U * (ix + 0.5), cz = Z0 + U * (iz + 0.5)
@@ -193,7 +195,7 @@ export function buildOfficeMap({ world, box, doorBox, post, seed }) {
   wallRun(X0, HALL_N, X1, HALL_N, rooms.filter((q) => q.row === 0).map((q) => ({ k: doorK(q), into: [0, -1] })))
   wallRun(X0, HALL_S, X1, HALL_S, rooms.filter((q) => q.row === 1).map((q) => ({ k: doorK(q), into: [0, 1] })))
   // dividers between neighbouring rooms, each with a door (so rooms connect in a loop)
-  for (const bx of [-15, 0, 15]) {
+  for (const bx of colX.slice(1, -1)) {
     wallRun(bx, Z0, bx, HALL_N, [{ k: 2, into: [1, 0] }])
     wallRun(bx, HALL_S, bx, Z1, [{ k: 2, into: [1, 0] }])
   }
@@ -466,7 +468,7 @@ export function buildOfficeMap({ world, box, doorBox, post, seed }) {
     void zone
   }
   addExtras({ x0: X0, x1: X1, z0: HALL_N, z1: HALL_S }, 12, 16, hallZone, 4)
-  for (const room of rooms) addExtras(room, 3, 5, room.name, room.pal)
+  for (const room of rooms) addExtras(room, variant === 2 ? 6 : 3, variant === 2 ? 10 : 5, room.name, room.pal)       // (version 2's rooms are bigger: more to fill them)
 
   world.zones = [{ name: hallZone, x: 0, z: 0 }, { name: atrium, x: 0, z: 0.5 }, ...rooms.map((q) => ({ name: q.name, x: q.cx, z: q.cz }))]
   const walkable = (x, z) => x > X0 + 0.45 && x < X1 - 0.45 && z > Z0 + 0.45 && z < Z1 - 0.45

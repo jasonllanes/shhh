@@ -26,7 +26,7 @@ const LOOT = {
 }
 const BANNERS = ['banner_red', 'banner_blue', 'banner_green', 'banner_yellow', 'banner_shield_red', 'banner_shield_blue', 'banner_shield_green', 'banner_shield_yellow', 'banner_patternA_red', 'banner_patternB_blue', 'banner_thin_green', 'banner_triple_yellow']
 
-export function buildDungeonMap({ world, box, post, seed }) {
+export function buildDungeonMap({ world, box, post, seed, variant = 1 }) {
   const rnd = mulberry32(((seed || 1) * 2654435761 + 97) >>> 0)
   const R = (a, b) => a + rnd() * (b - a)
   const pick = (arr) => arr[Math.floor(rnd() * arr.length)]
@@ -54,7 +54,8 @@ export function buildDungeonMap({ world, box, post, seed }) {
 
   // ------------------------------------------------------------- zones ----
   // 3 x 3 areas: the great hall in the middle, themed areas around it (open to each other, separated only by pillars)
-  const xs = [0, 5, 11, 16], zs = [0, 4, 8, 12]
+  // version 1: nine areas of about the same size. Version 2: a huge great hall in the middle with smaller rooms around it
+  const xs = variant === 2 ? [0, 4, 12, 16] : [0, 5, 11, 16], zs = variant === 2 ? [0, 3, 9, 12] : [0, 4, 8, 12]
   const themes = shuffle([...THEMES])
   const zones = []
   for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
