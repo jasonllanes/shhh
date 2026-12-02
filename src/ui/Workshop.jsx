@@ -13,8 +13,8 @@ const PACKS = {
 }
 const pretty = (s) => s.replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase())
 const ALL_CHARS = [
-  ...VILLAGER_SLUGS.map((s) => ({ slug: s, role: 'Modern villager / thief' })), ...POLICE_SLUGS.map((s) => ({ slug: s, role: 'Modern police' })),
-  ...MEDIEVAL_VILLAGERS.map((s) => ({ slug: s, role: 'Medieval villager / thief' })), ...MEDIEVAL_POLICE.map((s) => ({ slug: s, role: 'Medieval police' })),
+  ...VILLAGER_SLUGS.map((s) => ({ slug: s, role: 'Modern villager / thief' })), ...POLICE_SLUGS.map((s) => ({ slug: s, role: 'Modern guard' })),
+  ...MEDIEVAL_VILLAGERS.map((s) => ({ slug: s, role: 'Medieval villager / thief' })), ...MEDIEVAL_POLICE.map((s) => ({ slug: s, role: 'Medieval guard' })),
 ]
 const stop = (e) => e.stopPropagation()
 
@@ -135,7 +135,7 @@ export function WorkshopEditor() {
                 </button>
               ))}
             </div>
-            <div className="ws-note">Villagers, bots and thieves use the ticked villager skins; the police the ticked police skins.</div>
+            <div className="ws-note">Villagers, bots and thieves use the ticked villager skins; the guards the ticked guard skins.</div>
           </>
         ) : (
           <>

@@ -18,7 +18,7 @@ import { netMethods } from './simnet.js'
 const WALK = 1.9, RUN = 4.8, NPC_RUN = 3.9, CLAW_DMG = 25
 const VIEW_RANGE = 26, SPOT_RANGE = 24
 const STEAL_TIME = 4.2, STEAL_REACH = 2.7
-const FLASH_RANGE = 16, FLASH_TIME = 4.5                     // flashbang: how far it reaches, and for how long the officers are blind
+const FLASH_RANGE = 16, FLASH_TIME = 4.5                     // flashbang: how far it reaches, and for how long the guards are blind
 const FIRE_COOLDOWN = 1.0
 const MAX_SHOT_RANGE = 48                     // click-to-shoot range in third person
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
@@ -26,7 +26,7 @@ const HUMAN_FOV_HALF = 0.95, BOT_FOV_HALF = 0.95
 const CIVILIANS = VILLAGER_SLUGS.filter((s) => s !== 'male_base' && s !== 'female_base')
 
 const THIEF_NAMES = ['Sneaky Pete', 'Mittens', 'Bubbles', 'Whisper', 'Doughnut', 'Pickle', 'Biscotti', 'Noodle']
-const POLICE_NAMES = ['Officer Biscuit', 'Sgt. Waffles', 'Officer Pudding', 'Capt. Muffin', 'Officer Cocoa', 'Sgt. Pretzel']
+const POLICE_NAMES = ['Guard Biscuit', 'Sgt. Waffles', 'Guard Pudding', 'Capt. Muffin', 'Guard Cocoa', 'Sgt. Pretzel']
 const KIND_WEIGHT = { desk: 2.2, chop: 1.0, stroll: 2.2, chat: 1.9, browse: 1.1, hoe: 0.9, draw: 0.9, fish: 0.7, sweep: 0.8, sit: 1.0, visit: 0.8, idle: 0.6, read: 0.5 }
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
@@ -253,7 +253,7 @@ export class Sim {
         a.name = policeNames[i % policeNames.length]; police.push(a)
       }
       for (let i = 0; i < nThieves; i++) {
-        // anywhere on the map (not on top of the officers' start), and not always out at the rim: any chore spot or open ground, drawn from `rng`
+        // anywhere on the map (not on top of the guards' start), and not always out at the rim: any chore spot or open ground, drawn from `rng`
         const ctr = world.cfg.center
         const far = posts.filter((q) => q.kind !== 'visit' && Math.hypot(q.x - ctr.x, q.z - ctr.z) > 9 && !thieves.some((o) => Math.hypot(q.x - o.x, q.z - o.z) < 8))
         let p = null
@@ -406,7 +406,7 @@ export class Sim {
   viewYaw(a) { return a.human ? this.cam.yaw : (a.vyaw ?? a.yaw) }
 
   canSee(p, t, range = VIEW_RANGE, half = BOT_FOV_HALF) {
-    if (t.hidden || p.hidden || p.blindT > 0) return false          // (a flashbang blinds the police for a few seconds)
+    if (t.hidden || p.hidden || p.blindT > 0) return false          // (a flashbang blinds the guards for a few seconds)
     const dx = t.x - p.x, dz = t.z - p.z, d = Math.hypot(dx, dz)
     if (d > range) return false
     if (d > 1.5 && Math.abs(wrap(Math.atan2(dx, dz) - this.viewYaw(p))) > half) return false
@@ -428,7 +428,7 @@ export class Sim {
   livePolice() { return this.agents.filter((a) => a.kind === 'police' && a.alive) }
   freeThieves() { return this.agents.filter((a) => a.kind === 'thief' && !a.caught && a.alive) }
 
-  // Would a police officer plausibly notice `a` right now? (range / field-of-view are a little wider than the real spotting rule)
+  // Would a guard plausibly notice `a` right now? (range / field-of-view are a little wider than the real spotting rule)
   isSafe(a, range = 30, fov = 1.3) {
     if (this.mode === 'sanity') return true                   // nobody can be shot or arrested in Sanity Mode
     for (const p of this.livePolice()) {
@@ -1127,7 +1127,7 @@ export class Sim {
 
   // ------------------------------------------------------------- rules ----
   // ---- the slow-motion finishing blow --------------------------------------------------------------------------------------
-  // Steal Mode: the last officer shoots a villager ('wrong') or any officer shoots the last free thief ('catch').
+  // Steal Mode: the last guard shoots a villager ('wrong') or any guard shoots the last free thief ('catch').
   // Steal or Die Mode: the stab that leaves one player standing ('stab'). Sanity Mode: a monster claws the last citizen ('claw').
   // The host decides and tells everybody ('cine'); every screen then plays the same scene, and the host applies the outcome when it ends.
   wantsCine(a, v, dmg = 0) {
@@ -1199,7 +1199,7 @@ export class Sim {
       c.scale += ((c.phase === 'impact' || (c.phase === 'hold' && c.t < c.fly + c.impact) ? 0.25 : 1) - c.scale) * Math.min(1, rdt * 1.5)
       const wantPos = c.to.clone().addScaledVector(side, 3.2).addScaledVector(dir, -2.2).add(new THREE.Vector3(0, 0.9, 0))
       c.camPos.lerp(wantPos, Math.min(1, rdt * 2.0)); c.camLook.lerp(c.to.clone().add(new THREE.Vector3(0, 0.2, 0)), Math.min(1, rdt * 3))
-      if (c.phase === 'impact' && c.t >= c.fly + c.impact) { c.phase = 'hold'; if (!c.remote) this.eliminatePolice(c.shooter, 'innocent') }       // ('wrong': now the officer pays for it)
+      if (c.phase === 'impact' && c.t >= c.fly + c.impact) { c.phase = 'hold'; if (!c.remote) this.eliminatePolice(c.shooter, 'innocent') }       // ('wrong': now the guard pays for it)
     }
     c.ring -= rdt; if (c.ring <= 0 && c.phase === 'fly') { c.ring = 0.9; this.fx.ring(c.target.x, c.target.z, '#ffd23f', 3.4, 0.9) }       // the target pulses
     c.beam.material.opacity = 0.3 + Math.sin(this.time * 6) * 0.1
@@ -1384,7 +1384,7 @@ export class Sim {
     else if (t.kind === 'police' && this.ghostT > 0) this.eliminatePolice(t, 'killed')
   }
 
-  // a villager was hit: the police are out (Steal), the shooter is slowed (Steal or Die), the citizen's sanity jumps (Sanity)
+  // a villager was hit: the guards are out (Steal), the shooter is slowed (Steal or Die), the citizen's sanity jumps (Sanity)
   wrongShot(p) {
     if (this.mode === 'killer') { this.netEmit({ k: 'slow', s: p.id }); this.applySlow(p) }
     else if (this.mode === 'sanity') this.bumpSanity(25)
@@ -1424,7 +1424,7 @@ export class Sim {
   }
 
   // ------------------------------------------- teammates take over ----------
-  // When the player's thief is caught (or the player's officer is out) and a teammate is still in the game, only that
+  // When the player's thief is caught (or the player's guard is out) and a teammate is still in the game, only that
   // character is out — control passes to the nearest teammate. The round only ends when nobody on the team is left.
   pickTeammate(from) {
     const pool = this.agents.filter((a) => a !== from && a.kind === from.kind && a.alive && !a.caught)
@@ -1478,13 +1478,13 @@ export class Sim {
       t.actor.target.surrender = 0
       this.bloodHit(t, true); t.fallAt = this.time + 0.55
       sfx.lose()
-    } else {                                                    // busted by the police: hands up
+    } else {                                                    // busted by the guards: hands up
       t.actor.target.surrender = 1
       this.fx.burst(t.x, 1.6, t.z, '#ffd23f', 22, 4, 1.3); this.fx.ring(t.x, t.z, '#ff7aa8', 5, 1)
       sfx.busted()
     }
     const witness = how === 'witness'
-    const bn = by?.name || 'An officer'
+    const bn = by?.name || 'A guard'
     if (how === 'purge') this.elimOrder.push({ id: t.id, name: t.human ? 'You' : t.name, at: Math.round(this.settings.minutes * 60 - this.timeLeft) })
     if (how === 'purge') this.toast(t.human ? 'You had the lowest score. You are out!' : `${t.name} had the lowest score and is out!`, 'bad', 'warningCircle')
     else if (how === 'stab') this.toast(t.human ? 'You were taken out!' : `${t.name} was taken out!`, 'bad', 'warningCircle')
@@ -1563,7 +1563,7 @@ export class Sim {
     return n === 1 ? (ghost ? '1 ghost to go' : '1 thief to go') : `${n} ${ghost ? 'ghosts' : 'thieves'} to go`
   }
   announceCatch(t, by, how) {
-    const who = (a) => (!a ? 'An officer' : a.human ? 'You' : a.name), me = t.human
+    const who = (a) => (!a ? 'A guard' : a.human ? 'You' : a.name), me = t.human
     const tn = me ? 'you' : t.name, bn = who(by)
     if (how === 'stab' || how === 'purge') {
       const left = this.freeThieves()
@@ -1577,8 +1577,8 @@ export class Sim {
       this.announce(me ? 'You were taken out!' : `${t.name} was taken out!`, this.toGo(), 'bad', 'warningCircle'); return
     }
     const sanity = this.mode === 'sanity'
-    // the big centre-screen call-out: "The Police busted a thief!" (who did it and who it was goes in the small line)
-    this.announce(`The ${sanity ? 'Citizen' : 'Police'} busted ${me ? 'you' : sanity ? 'a ghost' : 'a thief'}!`,
+    // the big centre-screen call-out: "The Guards busted a thief!" (who did it and who it was goes in the small line)
+    this.announce(`The ${sanity ? 'Citizen' : 'Guards'} busted ${me ? 'you' : sanity ? 'a ghost' : 'a thief'}!`,
       `${bn} ${how === 'witness' ? 'caught' : 'shot'} ${tn}${how === 'witness' ? ' red-handed' : ''} · ${this.toGo()}`, me ? 'bad' : 'good', 'sword', true)
   }
 
@@ -1597,7 +1597,7 @@ export class Sim {
     else { p.actor.target.fall = 1; this.fx.burst(p.x, 1.2, p.z, '#ffffff', 16, 3.4) }
     sfx.lose()
     this.toast(why === 'killed' ? (p.human ? 'The ghosts got you!' : `${p.name} was taken by the ghosts!`) : p.human ? 'You shot an innocent villager!' : `${p.name} shot an innocent villager and is out!`, 'bad', 'warningCircle')
-    if (why === 'innocent') this.announce('The Police shot a citizen!', `${p.human ? 'You' : p.name} hit an innocent villager and ${p.human ? 'are' : 'is'} out`, 'bad', 'warningCircle', true)
+    if (why === 'innocent') this.announce('The Guards shot a citizen!', `${p.human ? 'You' : p.name} hit an innocent villager and ${p.human ? 'are' : 'is'} out`, 'bad', 'warningCircle', true)
     if (p.human) {
       if (this.net) this.beginSpectate(p)
       else {
@@ -1694,7 +1694,7 @@ export class Sim {
       return
     }
     if (this.target > 0 && this.stolen >= this.target) return this.finish('thieves', 'The treasure is gone — every last piece!')
-    if (this.livePolice().length === 0) return this.finish('thieves', 'No officers left to chase them.')
+    if (this.livePolice().length === 0) return this.finish('thieves', 'No guards left to chase them.')
     if (this.freeThieves().length === 0) return this.finish('police', 'Every thief has been caught.')
   }
 
@@ -2407,7 +2407,7 @@ export class Sim {
 
   // ---- skills (the thieves'; in Sanity Mode the citizen's) ---------------------------------
   skillKind() { return this.mode === 'sanity' ? 'police' : 'thief' }
-  // Flashbang: every officer within range with a clear line to the thief goes blind for a few seconds. Everybody runs this from the same event.
+  // Flashbang: every guard within range with a clear line to the thief goes blind for a few seconds. Everybody runs this from the same event.
   useFlash(a) {
     if (!a.human || this.mode === 'killer' || this.status !== 'playing') return
     if (!(a.flash > 0)) { this.toast(this.mode === 'killer' ? 'No flashbangs in this mode' : 'No flashbangs left!', 'bad', 'warningCircle'); return }
@@ -2421,7 +2421,7 @@ export class Sim {
     let hit = 0
     const sanity = this.mode === 'sanity'                       // (Sanity Mode: the citizen blinds the ghosts)
     const targets = sanity ? this.agents.filter((x) => x.kind === 'thief' && x.alive && !x.caught) : this.livePolice()
-    const foe = sanity ? 'ghosts' : 'police', foes = sanity ? 'ghost' : 'officer'
+    const foe = sanity ? 'ghosts' : 'police', foes = sanity ? 'ghost' : 'guard'
     for (const p of targets) {
       if (p.hidden || dist(p, a) > FLASH_RANGE || segmentBlocked(a.x, a.z, p.x, p.z)) continue
       p.blindT = FLASH_TIME; hit++
@@ -2433,7 +2433,7 @@ export class Sim {
     else if (me === a) this.announce('Flashbang!', hit ? `${hit} ${hit === 1 ? foes : foes + 's'} blinded — ${sanity ? 'get to the tasks' : 'run'}!` : `No ${foes} was close enough`, hit ? 'good' : 'bad', 'warningCircle')
   }
 
-  // Switch look: the thief takes the appearance of another villager (the police lose track of them)
+  // Switch look: the thief takes the appearance of another villager (the guards lose track of them)
   useSwap(a) {
     if (!a.human || this.status !== 'playing') return
     if (!(a.swap > 0)) { this.toast('No look swaps left!', 'bad', 'warningCircle'); return }
@@ -2451,7 +2451,7 @@ export class Sim {
     a.slug = slug
     this.fx.burst(a.x, 1.0, a.z, '#d9d2ff', 18, 2.6, 1.2)
     a.spotted = 0
-    for (const p of this.livePolice()) p.susp?.delete(a.id)            // the officers lose track of them
+    for (const p of this.livePolice()) p.susp?.delete(a.id)            // the guards lose track of them
   }
 
   // put a different body on a character (the pose, position and carried things carry over)
@@ -2536,7 +2536,7 @@ export class Sim {
           m.sparks.forEach((sp) => { sp.visible = !l.taken })
         }
         m.group.visible = true
-      } else m.group.visible = !(this.human?.kind === 'police' && this.status !== 'ended')       // the police do not get the treasure's glow
+      } else m.group.visible = !(this.human?.kind === 'police' && this.status !== 'ended')       // the guards do not get the treasure's glow
       m.ring.scale.setScalar(1 + Math.sin(l.bob * 3) * 0.07)
       m.sparks.forEach((s, i) => {
         const a = l.bob * 1.6 + (i * Math.PI * 2) / 3
@@ -2591,7 +2591,7 @@ export class Sim {
         else if (this.mode === 'sanity' && this.ghostT > 0 && a.kind === 'thief') want = '#c9a0ff'
         else if (a.kind === h.kind && a.kind !== 'npc' && this.mode !== 'killer') want = a.kind === 'thief' ? '#ff6fa5' : '#5fa8ff'
         else if (a.spotted > 0 && h.kind === 'police') want = '#ff3355'
-        else if (a.kind === 'police' && h.kind === 'thief' && this.mode !== 'sanity') want = '#ff2d2d'          // thieves can always see where the officers are (Sanity Mode: the ghosts have to work out who the citizen is)
+        else if (a.kind === 'police' && h.kind === 'thief' && this.mode !== 'sanity') want = '#ff2d2d'          // thieves can always see where the guards are (Sanity Mode: the ghosts have to work out who the citizen is)
       }
       if (want && !a.marker) { a.marker = makeMarker(want); a.marker.userData.color = want; this.agentsGroup.add(a.marker) }
       if (a.marker) {

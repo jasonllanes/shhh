@@ -4,7 +4,7 @@ import { assets } from './actors.js'
 import { weapon } from './weapon.js'
 
 // ---------------------------------------------------------------------------------------------
-// The police pistol is "Pistol_Full_West" from the Flat Guns West pack (real-world scale, ~20 cm).
+// The guards pistol is "Pistol_Full_West" from the Flat Guns West pack (real-world scale, ~20 cm).
 // The model's own axes are arbitrary, so we work them out once from its bones and rebuild it in a
 // canonical frame:  +X right · +Y up · −Z barrel direction, with the origin at the grip.
 // ---------------------------------------------------------------------------------------------
@@ -137,7 +137,7 @@ export class Viewmodel {
 }
 
 // ---------------------------------------------------------------------------------------------
-// First-person hands for everybody (not just the officer): they rise into view and gesture while you chat (Q), and the right hand
+// First-person hands for everybody (not just the guard): they rise into view and gesture while you chat (Q), and the right hand
 // reaches out and grabs while you steal (E). Parented to the camera like the pistol viewmodel.
 // ---------------------------------------------------------------------------------------------
 export class Hands {

@@ -13,8 +13,8 @@ import { useBinds, keyOf, promptKey } from '../game/keymap.js'
 const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`
 
 const ROLE = {
-  thief: { name: 'Thief', icon: 'key', card: 'card_pink', goal: 'Sneak around, steal every treasure — and never let an officer see you do it!' },
-  police: { name: 'Police', icon: 'armor', card: 'card_blue', goal: 'Find the thief among the villagers. Shoot only when you’re sure — an innocent villager means you’re out!' },
+  thief: { name: 'Thief', icon: 'key', card: 'card_pink', goal: 'Sneak around, steal every treasure — and never let a guard see you do it!' },
+  police: { name: 'Guard', icon: 'armor', card: 'card_blue', goal: 'Find the thief among the villagers. Shoot only when you’re sure — an innocent villager means you’re out!' },
 }
 
 const SANITY_ROLE = {
@@ -138,7 +138,7 @@ export function Hud() {
             <div><b className="pop-text">{announce.title}</b><span>{announce.sub}</span></div>
           </div>
         )}
-        {hud.ghostView && <div className="ghost-hint pop-text">👻 Ghost · {hud.ghostView === 'free' ? 'free camera' : hud.ghostView === 'police' ? 'police view' : 'player view'} {touch ? '— use the buttons to change view, watch the next player and fly up or down' : <>— <kbd>{keyOf('ghost')}</kbd> change view · <kbd>{keyOf('next')}</kbd> next · <kbd>{keyOf('up')}</kbd>/<kbd>{keyOf('sit')}</kbd> up/down</>}</div>}
+        {hud.ghostView && <div className="ghost-hint pop-text">👻 Ghost · {hud.ghostView === 'free' ? 'free camera' : hud.ghostView === 'police' ? 'guard view' : 'player view'} {touch ? '— use the buttons to change view, watch the next player and fly up or down' : <>— <kbd>{keyOf('ghost')}</kbd> change view · <kbd>{keyOf('next')}</kbd> next · <kbd>{keyOf('up')}</kbd>/<kbd>{keyOf('sit')}</kbd> up/down</>}</div>}
         {hud.hurt && <div className="hurt-tint" />}
         {hud.hurtK > 0 && <div className="hurt-edges" style={{ '--k': hud.hurtK, '--top': hud.hurtDir == null ? 0.5 : Math.max(0, Math.cos(hud.hurtDir)), '--right': hud.hurtDir == null ? 0.5 : Math.max(0, Math.sin(hud.hurtDir)), '--bottom': hud.hurtDir == null ? 0.5 : Math.max(0, -Math.cos(hud.hurtDir)), '--left': hud.hurtDir == null ? 0.5 : Math.max(0, -Math.sin(hud.hurtDir)) }}><i className="e top" /><i className="e right" /><i className="e bottom" /><i className="e left" /></div>}
         {((hud.team && hud.team.length > 1) || (hud.players && hud.players.length > 1)) && (
@@ -190,7 +190,7 @@ export function Hud() {
                 <span className="txt"><b>{hud.mode === 'sanity' ? (thief ? 'Haunt' : 'Task') : thief ? 'Steal' : 'Guard'}: {t.name}</b><small>{hud.mode === 'sanity' ? (thief ? (t.taken ? 'Finished — spoil it!' : 'Not done yet') : (t.taken ? 'Done!' : t.zone)) : t.taken ? (thief ? 'Got it!' : 'Stolen!') : t.zone}</small></span>
               </div>
             ))}
-            {thief && <div className="task-foot">{hud.mode === 'sanity' ? 'Spoil finished tasks so the citizen must redo them!' : 'Never steal where an officer can see you!'}</div>}
+            {thief && <div className="task-foot">{hud.mode === 'sanity' ? 'Spoil finished tasks so the citizen must redo them!' : 'Never steal where a guard can see you!'}</div>}
           </div>}
         </div>
 
@@ -246,7 +246,7 @@ export function Hud() {
                 ? <><b>{hud.cine.who}</b> lunges at <b>{hud.cine.victim}</b>…{hud.cine.phase !== 'fly' && <div className="cine-sub">{hud.cine.you ? 'You are out!' : hud.cine.who === 'You' ? 'You are the last one standing!' : 'Last one standing!'}</div>}</>
                 : hud.cine.kind === 'claw'
                   ? <><b>{hud.cine.who}</b> strikes at <b>{hud.cine.victim}</b>…{hud.cine.phase !== 'fly' && <div className="cine-sub">{hud.cine.you ? 'The ghosts got you!' : 'The citizen falls. The ghosts win!'}</div>}</>
-                  : <><b>{hud.cine.who}</b> fired at an innocent villager…{hud.cine.phase !== 'fly' && <div className="cine-sub">{hud.cine.who === 'You' ? 'That was no thief. You are out!' : 'That was no thief. The officer is out!'}</div>}</>}
+                  : <><b>{hud.cine.who}</b> fired at an innocent villager…{hud.cine.phase !== 'fly' && <div className="cine-sub">{hud.cine.who === 'You' ? 'That was no thief. You are out!' : 'That was no thief. The guard is out!'}</div>}</>}
           </div>
         </div>
       )}
@@ -254,8 +254,8 @@ export function Hud() {
 
       {swap && (
         <div key={swap.id} className="swap-banner">
-          <div className="pop-text">{swap.watch ? 'You are a ghost now!' : swap.kind === 'thief' ? 'Your thief was caught!' : 'Your officer is out!'}</div>
-          <div className="paper">{swap.watch ? <>Fly around freely — {touch ? 'the Camera button' : <kbd>{keyOf('ghost')}</kbd>} switches to the police’s or another player’s view</> : <>Now playing as <b>{swap.name}</b></>}</div>
+          <div className="pop-text">{swap.watch ? 'You are a ghost now!' : swap.kind === 'thief' ? 'Your thief was caught!' : 'Your guard is out!'}</div>
+          <div className="paper">{swap.watch ? <>Fly around freely — {touch ? 'the Camera button' : <kbd>{keyOf('ghost')}</kbd>} switches to the guards’s or another player’s view</> : <>Now playing as <b>{swap.name}</b></>}</div>
         </div>
       )}
 

@@ -426,7 +426,7 @@ export class RoomNet {
     const random = st.roles === 'random'
     const order = seatOrder(st)
     if (random && this.members.size > order.length) return 'There are more players than seats. Add some in the settings.'
-    if (!random && [...this.members.values()].some((m) => !m.slot)) return 'Everyone needs a seat first. Add more thief or police seats.'
+    if (!random && [...this.members.values()].some((m) => !m.slot)) return 'Everyone needs a seat first. Add more thief or guard seats.'
     let bySlot = new Map([...this.members.values()].map((m) => [m.slot, m]))
     let kept = order
     if (random) {                                              // draw the roles: every player gets a random seat (nobody drew it: a bot plays it)

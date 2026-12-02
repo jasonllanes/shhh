@@ -18,9 +18,9 @@ export const DEFAULT_SETTINGS = {
   npcs: 40,
   loot: 5,
   minutes: 6,
-  alerts: true,        // police get a ping when something is stolen
-  instant: false,      // spotted stealing = instant game over for the thief (off by default: the police get an alert and have to catch them)
-  flash: 2,            // flashbangs each thief can throw (blinds the police for a few seconds)
+  alerts: true,        // guards get a ping when something is stolen
+  instant: false,      // spotted stealing = instant game over for the thief (off by default: the guards get an alert and have to catch them)
+  flash: 2,            // flashbangs each thief can throw (blinds the guards for a few seconds)
   swap: 1,             // times each thief can switch to another villager's look
 }
 

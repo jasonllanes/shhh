@@ -107,11 +107,11 @@ export function About() {
             <img src={asset('logo.png')} alt="" className="about-logo" draggable={false} />
             <div>
               <h3 style={{ fontSize: '1.3em' }}>A cozy game of hide, seek and sneak</h3>
-              <p>Shhh is a low-poly social-deduction game. A village is full of villagers going about their chores — and hiding among them is a thief. Somewhere nearby, a police officer is watching.</p>
+              <p>Shhh is a low-poly social-deduction game. A village is full of villagers going about their chores — and hiding among them is a thief. Somewhere nearby, a guard is watching.</p>
             </div>
           </div>
           <div className="paper"><h3><Icon name="key" /> Thieves</h3><p>Blend in, swipe the treasure and don’t get seen. Walk, chat, sit down — act like everyone else.</p></div>
-          <div className="paper"><h3><Icon name="armor" /> Police</h3><p>Watch for odd behaviour and shoot only when you’re sure. Shoot a villager and you’re out.</p></div>
+          <div className="paper"><h3><Icon name="armor" /> Guard</h3><p>Watch for odd behaviour and shoot only when you’re sure. Shoot a villager and you’re out.</p></div>
           <div className="paper"><h3><Icon name="shop" /> Maps</h3><p>A generated forest full of trails and cabins, a dungeon hall with themed rooms, and a 60 m office floor with swinging doors and a gold vault. A new layout every round.</p></div>
           <div className="paper"><h3><Icon name="settings" /> Made with</h3><p>React, three.js and the Vocations &amp; Uniforms, KayKit, Quaternius, Flat Guns and Vector UI asset packs. Play solo against bots, or create a room and invite friends with a code: players connect directly to each other, so it costs almost nothing to run.</p></div>
         </div>
@@ -122,9 +122,9 @@ export function About() {
 }
 
 const ROLES = {
-  thief: { name: 'Thief', card: 'card_pink', pic: 'key', sub: 'Steal the treasure', tip: 'Walk, don’t run near officers — and hold Q to look casual when one wanders close.', desc: 'Blend in with the villagers and swipe the shiny things. If a police officer sees you stealing — or shoots you — you’re done!' },
-  police: { name: 'Police', card: 'card_blue', pic: 'armor', sub: 'Find the thief', tip: 'Look for someone who heads straight for the shiny things and stops there.', desc: 'The thief looks just like everyone else. Watch for odd behavior… and only shoot when you’re sure — hit a villager and you’re out!' },
-  random: { name: 'Surprise', card: 'card_cream', pic: 'adventure', sub: 'Let fate decide', tip: 'Switch cameras any time with V — first person is great for sniping, third person for scouting.', desc: 'You’ll find out your role when the round starts. Exciting!' },
+  thief: { name: 'Thief', card: 'card_pink', pic: 'key', sub: 'Steal the treasure', tip: 'Walk, don’t run near guards — and hold Q to look casual when one wanders close.', desc: 'Blend in with the villagers and swipe the shiny things. If a guard sees you stealing — or shoots you — you’re done!' },
+  police: { name: 'Guard', card: 'card_blue', pic: 'armor', sub: 'Find the thief', tip: 'Look for someone who heads straight for the shiny things and stops there.', desc: 'The thief looks just like everyone else. Watch for odd behavior… and only shoot when you’re sure — hit a villager and you’re out!' },
+  random: { name: 'Random', card: 'card_cream', pic: 'adventure', sub: 'Let fate decide', tip: 'Switch cameras any time with V — first person is great for sniping, third person for scouting.', desc: 'You’ll find out your role when the round starts. Exciting!' },
 }
 
 export const MODES = RULESETS                                           // (every ruleset is a card: the mode it runs on plus its own rules)
@@ -141,7 +141,7 @@ export const VIEWS = [
   { id: 'fps', name: 'First person', icon: 'sword', desc: 'Crosshair & pistol in hand' },
 ]
 
-const BOT_NAMES = { thief: ['Mittens', 'Bubbles', 'Whisper', 'Noodle'], police: ['Officer Biscuit', 'Sgt. Waffles', 'Officer Pudding', 'Capt. Muffin'] }
+const BOT_NAMES = { thief: ['Mittens', 'Bubbles', 'Whisper', 'Noodle'], police: ['Guard Biscuit', 'Sgt. Waffles', 'Guard Pudding', 'Capt. Muffin'] }
 
 export function Setting({ icon, name, desc, children }) {
   return (
@@ -224,14 +224,14 @@ export function Lobby() {
               <Setting icon="sword" name="Tap to scope" desc={touch ? 'Off: hold the Aim button to aim' : 'Off: hold right-click to aim'}><Toggle value={s.aimMode !== 'hold'} onChange={(v) => setSettings({ aimMode: v ? 'tap' : 'hold' })} /></Setting>
               <h3 className="col-h" style={{ marginTop: '0.9em' }}><Icon name="settings" /> Rules</h3>
               <Setting icon="key" name={s.mode === 'killer' ? 'Players' : s.mode === 'sanity' ? 'Ghosts' : 'Thieves'} desc={s.mode === 'killer' ? 'You and the bots' : 'Team up'}><Stepper value={Math.max(s.mode === 'killer' ? 2 : 1, s.thieves)} min={s.mode === 'killer' ? 2 : 1} max={8} onChange={(v) => setSettings({ thieves: v })} /></Setting>
-              {s.mode !== 'killer' && <Setting icon="armor" name={s.mode === 'sanity' ? 'Citizens' : 'Police'} desc="Officers on patrol"><Stepper value={s.police} min={1} max={4} onChange={(v) => setSettings({ police: v })} /></Setting>}
+              {s.mode !== 'killer' && <Setting icon="armor" name={s.mode === 'sanity' ? 'Citizens' : 'Guards'} desc="Guards on patrol"><Stepper value={s.police} min={1} max={4} onChange={(v) => setSettings({ police: v })} /></Setting>}
               <Setting icon="shop" name="Villagers" desc="Busy folks doing chores"><Stepper value={s.npcs} min={10} max={80} step={5} onChange={(v) => setSettings({ npcs: v })} /></Setting>
               {rulesOf(s) !== 'tagwar' && <Setting icon="chestRuby" name="Treasures" desc="Items the thieves must take"><Stepper value={s.loot} min={3} max={10} onChange={(v) => setSettings({ loot: v })} /></Setting>}
               {rulesOf(s) === 'sod' && <Setting icon="timer" name="Elimination every" desc="The lowest score is out"><Stepper value={s.elimEvery ?? 60} min={20} max={180} step={10} onChange={(v) => setSettings({ elimEvery: v })} suffix="s" /></Setting>}
-              <Setting icon="timer" name="Round time" desc="Police win at time-out"><Stepper value={s.minutes} min={3} max={12} onChange={(v) => setSettings({ minutes: v })} suffix="m" /></Setting>
-              <Setting icon="warningCircle" name="Theft alerts" desc="Police get a ping on thefts"><Toggle value={s.alerts} onChange={(v) => setSettings({ alerts: v })} /></Setting>
+              <Setting icon="timer" name="Round time" desc="Guards win at time-out"><Stepper value={s.minutes} min={3} max={12} onChange={(v) => setSettings({ minutes: v })} suffix="m" /></Setting>
+              <Setting icon="warningCircle" name="Theft alerts" desc="Guards get a ping on thefts"><Toggle value={s.alerts} onChange={(v) => setSettings({ alerts: v })} /></Setting>
               <Setting icon="sword" name="Caught red-handed" desc="Seen stealing = game over"><Toggle value={s.instant} onChange={(v) => setSettings({ instant: v })} /></Setting>
-              {s.mode !== 'killer' && <Setting icon="energy" name="Flashbangs" desc={s.mode === 'sanity' ? 'Per citizen: blinds the ghosts for a few seconds' : 'Per thief: blinds the police for a few seconds'}><Stepper value={s.flash ?? 2} min={0} max={5} onChange={(v) => setSettings({ flash: v })} /></Setting>}
+              {s.mode !== 'killer' && <Setting icon="energy" name="Flashbangs" desc={s.mode === 'sanity' ? 'Per citizen: blinds the ghosts for a few seconds' : 'Per thief: blinds the guards for a few seconds'}><Stepper value={s.flash ?? 2} min={0} max={5} onChange={(v) => setSettings({ flash: v })} /></Setting>}
               <Setting icon="mail" name="Look swaps" desc={s.mode === 'sanity' ? "Per citizen: switch to another villager's look" : "Per thief: switch to another villager's look"}><Stepper value={s.swap ?? 1} min={0} max={5} onChange={(v) => setSettings({ swap: v })} /></Setting>
             </div>
           </div>
@@ -259,13 +259,13 @@ export function Help() {
             <ul>
               <li>Walk up to treasure (they sparkle!) and <b>hold <K k="E" touch={touch} /></b> to steal it.</li>
               <li>Steal enough and you win — before the timer runs out.</li>
-              <li>If an officer <b>sees you stealing</b>, it’s game over. Check where they’re looking!</li>
+              <li>If a guard <b>sees you stealing</b>, it’s game over. Check where they’re looking!</li>
               <li>Running looks suspicious. {touch ? <>Hold <K k="Q" touch /> to chat or tap <K k="C" touch /> to sit — stand near a chair, bench or log (a Sit prompt appears) and tap it: you walk over and sit.</> : <>Hold <kbd>Q</kbd> to chat or press <kbd>C</kbd> to sit — look at a chair, bench or log (it lights up) and press <kbd>C</kbd>: you walk over and sit.</>} Villagers do it all the time, so it calms suspicion.</li>
               <li>{touch ? <>Tap <K k="E" touch /> at a door to open it</> : <>Press <kbd>E</kbd> at a door to open it</>} — there’s treasure inside the houses!</li>
             </ul>
           </div>
           <div className="paper">
-            <h3><Icon name="armor" /> If you’re the Police</h3>
+            <h3><Icon name="armor" /> If you’re the Guards</h3>
             <ul>
               <li>Everyone is doing chores. The thief is sneaking around among them.</li>
               <li><b>Third person:</b> {touch ? 'swipe to look around' : 'the mouse looks around'} and the crosshair stays in the centre. Whoever is under it <b>lights up</b> — <b>{touch ? 'tap Shoot' : 'click'}</b> and you shoot exactly them.</li>
@@ -284,7 +284,7 @@ export function Help() {
                 <span><b>Walk / Run</b></span><span>Tap the switch to change speed</span>
                 <span><b>Use</b></span><span>Hold to steal (thief) · open doors · do tasks</span>
                 <span><b>Talk</b> / <b>Sit</b></span><span>Chat / sit (stand near a seat)</span>
-                <span><b>Shoot</b> / <b>Aim</b></span><span>Shoot and scope (police)</span>
+                <span><b>Shoot</b> / <b>Aim</b></span><span>Shoot and scope (guards)</span>
                 <span><b>View</b></span><span>Switch 1st / 3rd person</span>
                 <span><b>Pause</b></span><span>Open the pause menu</span>
               </div>
@@ -297,7 +297,7 @@ export function Help() {
               <span><kbd>Shift</kbd></span><span>Run</span>
               <span><kbd>E</kbd></span><span>Hold to steal (thief) · open doors</span>
               <span><kbd>Q</kbd> / <kbd>C</kbd></span><span>Chat / sit (look at a seat first)</span>
-              <span><kbd>Click</kbd> / <kbd>F</kbd></span><span>Shoot (police)</span>
+              <span><kbd>Click</kbd> / <kbd>F</kbd></span><span>Shoot (guards)</span>
               <span><kbd>Alt</kbd></span><span>Free the mouse cursor (press again to look)</span>
               <span><kbd>Esc</kbd></span><span>Pause</span>
               </div>
@@ -306,9 +306,9 @@ export function Help() {
           <div className="paper">
             <h3><Icon name="gem" /> Who wins?</h3>
             <ul>
-              <li><b>Thieves</b> win by stealing all the treasure, or if every officer is out.</li>
-              <li><b>Police</b> win by catching every thief, or when the clock runs out.</li>
-              <li>The host picks how many thieves, police and villagers join the fun.</li>
+              <li><b>Thieves</b> win by stealing all the treasure, or if every guard is out.</li>
+              <li><b>Guards</b> win by catching every thief, or when the clock runs out.</li>
+              <li>The host picks how many thieves, guards and villagers join the fun.</li>
             </ul>
           </div>
           <div className="paper">

@@ -8,10 +8,10 @@ import { weapon } from './weapon.js'
 // Everyone is scaled to the same height (hats and hair aside), kids included.
 export const TARGET_H = 1.78
 
-// Which characters can be villagers, and which wear the police uniform.
+// Which characters can be villagers, and which wear the guards uniform.
 export const VILLAGER_SLUGS = ['male_base', 'female_base', 'boy', 'businessman', 'businesswoman', 'doctor', 'nurse', 'engineer', 'student_f', 'fireman', 'garbageman', 'girl', 'student_m', 'mechanic', 'scientist', 'teacher']
 export const POLICE_SLUGS = ['police', 'trafficpolice']
-// The Forest and the Dungeon use the Free Medieval People pack (skinned onto the same rig by tools/build_medieval.py); the king is the police.
+// The Forest and the Dungeon use the Free Medieval People pack (skinned onto the same rig by tools/build_medieval.py); the king is the guards.
 export const MEDIEVAL_VILLAGERS = ['med_queen', 'med_peasant_1', 'med_peasant_2', 'med_peasant_3', 'med_peasant_4', 'med_peasant_5', 'med_peasant_6', 'med_city_dwellers_1', 'med_city_dwellers_2', 'med_rich_citizens_1', 'med_rich_citizens_2', 'med_rich_citizens_3', 'med_rich_citizens_4']
 export const MEDIEVAL_POLICE = ['med_king']
 export const ALL_VILLAGERS = [...VILLAGER_SLUGS, ...MEDIEVAL_VILLAGERS]

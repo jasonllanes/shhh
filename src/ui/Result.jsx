@@ -20,7 +20,7 @@ function groupsOf(r) {
   const sanity = r.mode === 'sanity'
   return [
     { title: sanity ? 'The ghosts' : 'The thieves', icon: 'key', list: ro.filter((p) => p.kind === 'thief') },
-    { title: sanity ? 'The citizen' : 'The police', icon: 'armor', list: ro.filter((p) => p.kind === 'police') },
+    { title: sanity ? 'The citizen' : 'The guards', icon: 'armor', list: ro.filter((p) => p.kind === 'police') },
   ].filter((g) => g.list.length)
 }
 // the final ranking: by score (best first); in Steal or Die the survivor first, then the others by how late they were eliminated
@@ -90,7 +90,7 @@ export function Result() {
   if (cast && r.roster?.length) return <CastModal r={r} onClose={() => setCast(false)} />
   const won = r.youWon
   const hero = won ? (r.role === 'thief' ? 'chestRuby' : 'armor') : 'warningCircle'
-  const winnerText = r.mode === 'killer' ? (r.winnerName ? `${r.winnerName === 'You' ? 'You' : r.winnerName} won!` : 'Nobody won') : r.winner === 'thieves' ? (r.mode === 'sanity' ? 'The ghosts win!' : 'The thieves win!') : (r.mode === 'sanity' ? 'The citizen wins!' : r.rules === 'tagwar' || r.rules === 'infection' ? 'The guards win!' : 'The police win!')
+  const winnerText = r.mode === 'killer' ? (r.winnerName ? `${r.winnerName === 'You' ? 'You' : r.winnerName} won!` : 'Nobody won') : r.winner === 'thieves' ? (r.mode === 'sanity' ? 'The ghosts win!' : 'The thieves win!') : (r.mode === 'sanity' ? 'The citizen wins!' : r.rules === 'tagwar' || r.rules === 'infection' ? 'The guards win!' : 'The guards win!')
   if (!open) {
     return (
       <div className="result-reopen">

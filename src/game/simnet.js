@@ -228,7 +228,7 @@ export const netMethods = {
 
   applySpot(t) {
     t.spotted = 7
-    this.announce(t.human ? 'An officer spotted you stealing!' : `${t.name} was spotted stealing!`, `${this.toGo()} · the police are closing in`, 'bad', 'warningCircle')
+    this.announce(t.human ? 'A guard spotted you stealing!' : `${t.name} was spotted stealing!`, `${this.toGo()} · the guards are closing in`, 'bad', 'warningCircle')
     if (this.human?.kind === 'police') { this.toast(`Spotted ${t.name} stealing! Find the glowing mark!`, 'good', 'warningCircle'); sfx.alert() }
   },
 
