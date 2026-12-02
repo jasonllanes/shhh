@@ -870,3 +870,32 @@ body.touch .sodbar { top: 3em; font-size: 0.8em; }
 .vbar.tired > span { color: #ff9aa8; }
 body.touch .vitals { left: 0.4em; bottom: 0.3em; font-size: 0.8em; }
 body.touch .vitals .bag { left: auto; bottom: auto; }
+
+/* Sanity Mode task mini-games */
+.tk { display: grid; justify-items: center; gap: 0.5em; width: 100%; }
+.tk-help { font-size: 0.9em; font-weight: 600; opacity: 0.85; max-width: 22em; }
+.tk-wires { display: grid; grid-template-columns: 3.2em 1fr 3.2em; width: min(18em, 80vw); }
+.tk-col { display: grid; grid-template-rows: repeat(4, 3.2em); align-items: center; justify-items: center; }
+.tk-lines { width: 100%; height: 12.8em; }
+.tk-plug { width: 2.2em; height: 1.5em; border-radius: 0.4em; border: 0.14em solid var(--ink, #3a2542); cursor: pointer; box-shadow: 0 0.12em 0 rgba(0, 0, 0, 0.3); }
+.tk-plug.sel { outline: 0.2em solid #fff; box-shadow: 0 0 0.9em #fff; transform: scale(1.12); }
+.tk-plug.ok { opacity: 0.5; }
+.tk-bar { width: min(18em, 80vw); height: 1.4em; border-radius: 1em; background: #2a1c33; border: 0.14em solid var(--ink, #3a2542); overflow: hidden; }
+.tk-bar i { display: block; height: 100%; background: linear-gradient(90deg, #6fdc6a, #c3e24a); }
+.tk-pct { font-weight: 800; font-size: 1.2em; }
+.tk-hold { font: inherit; font-weight: 800; font-size: 1.2em; padding: 0.6em 1.6em; border-radius: 1.2em; border: 0.16em solid var(--ink, #3a2542); border-bottom-width: 0.3em; background: #7be07b; color: var(--ink, #3a2542); touch-action: none; user-select: none; cursor: pointer; }
+.tk-hold:active { background: #f7b94a; }
+.tk-track { position: relative; width: min(20em, 84vw); height: 5em; border-radius: 0.8em; background: #3a2c46; border: 0.16em solid var(--ink, #3a2542); overflow: hidden; touch-action: none; }
+.tk-reader { position: absolute; left: 0; right: 0; top: 50%; height: 0.5em; margin-top: -0.25em; background: #9ee27a; opacity: 0.8; }
+.tk-card { position: absolute; left: 0.3em; top: 0.7em; width: 4.6em; height: 3.4em; border-radius: 0.5em; background: linear-gradient(135deg, #ffe27a, #f7b94a); border: 0.14em solid var(--ink, #3a2542); display: grid; place-items: center; font-weight: 900; cursor: grab; touch-action: none; user-select: none; }
+.tk-gauge { position: relative; width: min(20em, 84vw); height: 2em; border-radius: 1em; background: #2a1c33; border: 0.14em solid var(--ink, #3a2542); overflow: hidden; }
+.tk-zone { position: absolute; top: 0; bottom: 0; background: rgba(111, 220, 106, 0.85); }
+.tk-mark { position: absolute; top: 0; bottom: 0; width: 0.5em; margin-left: -0.25em; background: #fff; box-shadow: 0 0 0.6em #fff; }
+.tk-pads { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5em; }
+.tk-pad { width: 5em; height: 4em; border-radius: 0.8em; border: 0.16em solid var(--ink, #3a2542); opacity: 0.5; cursor: pointer; transition: opacity 0.1s, transform 0.1s; }
+.tk-pad.lit { opacity: 1; transform: scale(1.06); box-shadow: 0 0 1em currentColor; filter: brightness(1.3); }
+.tk-hex { display: grid; grid-template-columns: repeat(4, 3.4em); gap: 0.5em; justify-content: center; }
+.tk-panel { width: 3.4em; height: 3em; border-radius: 0.6em; border: 0.14em solid var(--ink, #3a2542); background: #e9e6ee; cursor: pointer; }
+.tk-panel.on { background: #e5384f; box-shadow: 0 0 0.8em #e5384f; }
+.tk-floor { position: relative; width: min(20em, 84vw); height: 10em; border-radius: 0.8em; background: repeating-linear-gradient(45deg, #d9c19a, #d9c19a 1em, #cfb68e 1em, #cfb68e 2em); border: 0.16em solid var(--ink, #3a2542); overflow: hidden; }
+.tk-dust { position: absolute; width: 2.4em; height: 1.7em; border-radius: 50%; border: 0; background: radial-gradient(circle, #8a7358 0%, #6e5b46 55%, rgba(110, 91, 70, 0) 72%); cursor: pointer; }

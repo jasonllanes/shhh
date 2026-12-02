@@ -3,6 +3,7 @@ import { useStore, bus } from '../game/store.js'
 import { Btn, Ribbon } from './kit.jsx'
 import { requestLock } from '../game/input.js'
 import { sfx } from '../game/sfx.js'
+import { GAMES, GAME_ORDER } from './tasks.jsx'
 
 // Sanity Mode tasks: a quick maths question, the next number in a sequence, or tapping numbers in order.
 const ri = (a, b) => a + Math.floor(Math.random() * (b - a + 1))
@@ -12,8 +13,8 @@ function options(ans) {
   while (set.size < 4) { const v = ans + ri(-6, 6); if (v !== ans && v >= 0) set.add(v) }
   return shuffle([...set])
 }
-function make() {
-  const k = ri(0, 2)
+function make(forced) {
+  const k = forced ?? ri(0, 2)
   if (k === 0) {
     const op = ri(0, 2)
     let a = ri(3, 19), b = ri(2, 12), q, ans
@@ -37,7 +38,9 @@ export function Puzzle() {
   const [picked, setPicked] = useState([])
   const [msg, setMsg] = useState('')
 
-  useEffect(() => { if (p) { setPz(make()); setPicked([]); setMsg('') } }, [p])
+  // each task spot has its own game (the same for everybody): wiring, upload, card swipe, calibration, memory, shields, cleaning, or one of the number games
+  const gameOf = (t) => GAME_ORDER[(t.loot * 3) % GAME_ORDER.length]
+  useEffect(() => { if (p) { const g = gameOf(p); setPz(GAMES[g] ? { kind: 'game', game: g, title: GAMES[g][0] } : make(['maths', 'sequence', 'order'].indexOf(g))); setPicked([]); setMsg('') } }, [p])
   const close = (ok) => { useStore.getState().setPuzzle(null); bus.sim?.puzzleDone(p.loot, ok); requestLock() }
   // while a puzzle is open the game must not see the keyboard (Esc just closes it)
   useEffect(() => {
@@ -48,7 +51,7 @@ export function Puzzle() {
   })
   if (!p || !pz) return null
 
-  const wrong = () => { sfx.lose(); setMsg('Not quite — try another one!'); setTimeout(() => { setPz(make()); setPicked([]); setMsg('') }, 700) }
+  const wrong = () => { sfx.lose(); setMsg('Not quite — try another one!'); setTimeout(() => { setPz(make(['maths', 'sequence', 'order'].indexOf(gameOf(p)))); setPicked([]); setMsg('') }, 700) }
   const right = () => { sfx.steal(); close(true) }
   const sorted = pz.kind === 'order' ? [...pz.nums].sort((a, b) => a - b) : null
   const tap = (n) => {
@@ -65,7 +68,7 @@ export function Puzzle() {
         <div className="title-bar"><Ribbon color="cyan"><span>Task · {p.name}</span></Ribbon></div>
         <div className="paper pz-body">
           <h3>{pz.title}</h3>
-          {pz.kind === 'pick' ? (
+          {pz.kind === 'game' ? (() => { const G = GAMES[pz.game][1]; return <G key={p.loot} onDone={(ok) => { if (ok) right() }} /> })() : pz.kind === 'pick' ? (
             <>
               <div className="pz-q">{pz.q}</div>
               <div className="pz-opts">{pz.opts.map((o) => <Btn key={o} color="yellow" sound="pop" onClick={() => (o === pz.ans ? right() : wrong())}>{o}</Btn>)}</div>
