@@ -8,6 +8,9 @@ import { lib } from './props.js'
 import { input, consume, setViewMode, setCursor } from './input.js'
 import { Viewmodel, Hands, makeArrow } from './gun.js'
 import { sfx, setDark } from './sfx.js'
+import { rulesOf } from './modes.js'
+import { lootInfo } from './objects.js'
+import * as RULES from './rules.js'
 import { buildHide, HIDE_KINDS } from './hides.js'
 import { netMethods } from './simnet.js'
 
@@ -179,7 +182,10 @@ export class Sim {
     this.paused = false
     this.timeLeft = (settings.minutes || 6) * 60
     this.stolen = 0
-    this.target = settings.loot || 5
+    this.rules = rulesOf(settings)                             // the ruleset on top of the mode: classic | infection | tagwar | race | sod | sanity
+    this.elimEvery = Math.max(20, Math.min(180, +settings.elimEvery || 60)); this.elimT = this.elimEvery; this.elimCount = 0       // Steal or Die: seconds between eliminations
+    this.respawnQ = []; this.inspMarks = new Map(); this.inspCd = 0; this.elimOrder = []
+    this.target = this.rules === 'tagwar' ? 0 : (settings.loot || 5)
     this.nextId = 1
     this.fireCd = 0
     this.shotRecent = 0
@@ -229,7 +235,7 @@ export class Sim {
       const rr = (a, b) => a + rng() * (b - a)
       const pk = (arr) => arr[Math.floor(rng() * arr.length)]
       const shuffle = (arr) => { const o = [...arr]; for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [o[i], o[j]] = [o[j], o[i]] } return o }
-      const spots = shuffle(world.lootSpots).slice(0, s.loot)
+      const spots = shuffle(world.lootSpots).slice(0, this.rules === 'tagwar' ? 0 : s.loot)       // (Tag War has no treasure)
       for (const sp of spots) this.addLoot(sp)
       this.addHides()
 
@@ -386,7 +392,8 @@ export class Sim {
     marker.group.position.y = spot.ring ? 0.02 : -spot.y
     group.add(marker.group)
     this.lootGroup.add(group)
-    this.loot.push({ id: this.loot.length, spot, x: spot.x, z: spot.z, group, item, marker, taken: false, claimed: null, bob: Math.random() * 6 })
+    const info = lootInfo(spot.kind)
+    this.loot.push({ id: this.loot.length, spot, x: spot.x, z: spot.z, group, item, marker, taken: false, claimed: null, bob: Math.random() * 6, value: info.value, time: info.time, tier: info.tier })
   }
 
   // what a thief bot goes for: treasure (Steal), or in Sanity Mode a task the citizen has already finished (to undo it)
@@ -854,7 +861,7 @@ export class Sim {
         a.speed = 0
         a.yaw = turnToward(a.yaw, Math.atan2(l.x - a.x, l.z - a.z), 8 * dt)
         a.actor.ov.stealDir.set(Math.sin(a.yaw), 0, Math.cos(a.yaw)); a.actor.target.steal = 1
-        a.stealP += dt / STEAL_TIME
+        a.stealP += dt / (l.time || STEAL_TIME)
         tb.chk -= dt
         if (tb.chk <= 0) { tb.chk = 0.3; if (a.stealP < 0.8 && !this.isSafe(a, 25, 1.1)) { this.abortThief(a, rand(4, 8)); break } }
         if (a.stealP >= 1) { this.completeSteal(a, l); tb.target = null; tb.mode = 'blend'; tb.t = rand(5, 11); a.st = 'choose'; a.stealing = false; a.stealP = 0; a.actor.target.steal = 0 }
@@ -1252,6 +1259,29 @@ export class Sim {
     else this.hitSeat(target, shooter)
   }
 
+  // Infection: the guard's Investigate tool. It looks at who is in front of you and reports "suspicious" or "looks ordinary". It is a judgement aid, not a verdict:
+  // it is right more often than not about a thief, and wrong now and then about an innocent villager (see rules.js)
+  investigate(a) {
+    const dir = this.cam.yaw
+    let best = null, bd = 1e9
+    for (const x of this.agents) {
+      if (x === a || x.hidden || !x.alive || x.caught || x.kind === 'police') continue
+      const d = dist(a, x); if (d > 13) continue
+      const ang = Math.abs(wrap(Math.atan2(x.x - a.x, x.z - a.z) - dir)); if (ang > 0.45) continue
+      if (segmentBlocked(a.x, a.z, x.x, x.z)) continue
+      const sc = d + ang * 6; if (sc < bd) { bd = sc; best = x }
+    }
+    if (!best) { this.toast('Look at somebody (within 13 m) to investigate them', 'bad', 'warningCircle'); return }
+    this.inspCd = 3.5
+    sfx.pop(); this.fx.ring(best.x, best.z, '#ffb000', 2.6, 0.6)
+    if (this.net && !this.isAuth) { this.net.toHost({ t: 'in', k: 'inspect', s: a.id, tgt: best.id }); return }
+    this.showInspect(best, RULES.investigateResult(this, best))
+  }
+  showInspect(x, res) {
+    this.inspMarks.set(x.id, { res, until: this.time + 9 })
+    this.toast(res ? 'That one is acting suspiciously…' : 'That one looks like an ordinary villager', res ? 'bad' : 'info', res ? 'warningCircle' : 'tickV2')
+  }
+
   // Sanity Mode, ghost time: a swipe of the claws. Whoever is in front of you (within reach) is hit; a citizen hiding in a house is chased out by it
   claw(a) {
     this.fireCd = 0.9; a.swipeT = 0.42
@@ -1430,12 +1460,13 @@ export class Sim {
 
   applyCatch(t, by, how) {
     if (t.caught) return
+    if (this.rules === 'tagwar' && t.kind === 'thief' && how !== 'purge') return this.convertToGuard(t, by, how)      // Tag War: a caught thief joins the guards for good
     t.caught = true; t.stealing = false; t.stealP = 0; t.speed = 0; t.path = []
     this.clearPose(t); this.releasePost(t)
     t.actor.target.steal = 0
     t.actor.hold('carry', null)
     if (t.tb?.target) { t.tb.target.claimed = null }
-    if (how === 'stab') {                                       // Serial Killer Mode: stabbed - a flinch, blood, and down they go (hands stay down)
+    if (how === 'stab' || how === 'purge') {                    // stabbed (or voted out by the score): a flinch, blood, and down they go (hands stay down)
       t.actor.target.surrender = 0
       this.bloodHit(t, true); t.fallAt = this.time + 0.55
       sfx.lose()
@@ -1446,12 +1477,14 @@ export class Sim {
     }
     const witness = how === 'witness'
     const bn = by?.name || 'An officer'
-    if (how === 'stab') this.toast(t.human ? 'You were taken out!' : `${t.name} was taken out!`, 'bad', 'warningCircle')
+    if (how === 'purge') this.elimOrder.push({ id: t.id, name: t.human ? 'You' : t.name, at: Math.round(this.settings.minutes * 60 - this.timeLeft) })
+    if (how === 'purge') this.toast(t.human ? 'You had the lowest score. You are out!' : `${t.name} had the lowest score and is out!`, 'bad', 'warningCircle')
+    else if (how === 'stab') this.toast(t.human ? 'You were taken out!' : `${t.name} was taken out!`, 'bad', 'warningCircle')
     else this.toast(witness ? `${bn === 'You' ? 'You' : bn} caught ${t.name === 'You' ? 'you' : t.name} red-handed!` : `${bn === 'You' ? 'You' : bn} shot ${t.name === 'You' ? 'you' : t.name}!`, 'good', 'sword')
     this.announceCatch(t, by, how)
     if (t.human) {
       if (this.net) this.beginSpectate(t)                      // online: you become a ghost; the host ends the round when nobody is left
-      else if (this.mode === 'killer') this.finish('thieves', `${bn} got you!`, 'Eliminated', this.freeThieves()[0]?.id ?? null)
+      else if (this.mode === 'killer') this.finish('thieves', how === 'purge' ? 'You had the lowest score.' : `${bn} got you!`, 'Eliminated', this.freeThieves()[0]?.id ?? null)
       else {
         const next = this.pickTeammate(t)
         if (next) { this.toast(`You were caught! Now playing as ${next.name}`, 'bad', 'warningCircle'); this.switchHuman(t, next) }
@@ -1459,6 +1492,28 @@ export class Sim {
       }
     }
     if (this.net ? this.isAuth : !t.human) this.checkEnd()
+  }
+
+  // Tag War: the caught thief becomes a guard (it keeps its body, gains the pistol, and can never be a thief again)
+  convertToGuard(t, by, how) {
+    t.kind = 'police'; t.converted = true
+    t.caught = false; t.alive = true; t.stealing = false; t.stealP = 0; t.speed = 0; t.path = []; t.spotted = 0; t.sus = 0
+    this.clearPose(t); this.releasePost(t)
+    t.actor.target.steal = 0; t.actor.target.surrender = 0; t.actor.hold('carry', null); t.pc = ''
+    if (t.tb?.target) t.tb.target.claimed = null
+    t.tb = null
+    if (!t.human && !t.remote) { this.initPoliceBot(t); t.st = 'choose' }
+    this.fx.burst(t.x, 1.4, t.z, '#6fa8ff', 24, 3.6, 1.3); this.fx.ring(t.x, t.z, '#6fa8ff', 5, 1)
+    sfx.busted()
+    for (const p of this.livePolice()) p.susp?.delete(t.id)
+    const me = t.human, bn = by?.name || 'A guard'
+    this.announce(me ? 'You were caught — you are a guard now!' : `${t.name} was converted!`, `${bn === 'You' ? 'You' : bn} tagged ${me ? 'you' : t.name} · ${this.toGo()}`, me ? 'bad' : 'good', 'armor', true)
+    if (t.human) {
+      if (!this.viewmodel) this.viewmodel = new Viewmodel()
+      this.hands = new Hands('#1c3260')
+      this.toast('Now catch the thieves that are left. Shoot only when you are sure!', 'good', 'armor')
+    }
+    if (!this.net || this.isAuth) this.checkEnd()
   }
 
   // a big banner for everybody: who was caught or spotted, and how many are still to go
@@ -1495,13 +1550,14 @@ export class Sim {
   toGo() {
     const n = this.freeThieves().length, ghost = this.mode === 'sanity'
     if (this.mode === 'killer') return n <= 1 ? 'One player left standing!' : `${n} players still in`
+    if (this.rules === 'tagwar') return n === 0 ? 'No thieves left!' : n === 1 ? '1 thief still free' : `${n} thieves still free`
     if (n === 0) return ghost ? 'That was the last ghost!' : 'That was the last thief!'
     return n === 1 ? (ghost ? '1 ghost to go' : '1 thief to go') : `${n} ${ghost ? 'ghosts' : 'thieves'} to go`
   }
   announceCatch(t, by, how) {
     const who = (a) => (!a ? 'An officer' : a.human ? 'You' : a.name), me = t.human
     const tn = me ? 'you' : t.name, bn = who(by)
-    if (how === 'stab') {
+    if (how === 'stab' || how === 'purge') {
       const left = this.freeThieves()
       if (this.mode === 'killer' && left.length === 1) {                      // everybody else is out: a banner for all, and a special one for whoever is left
         const w = left[0]
@@ -1509,6 +1565,7 @@ export class Sim {
         else this.announce('One man standing!', `${w.name} is the last one alive${me ? ' · you were taken out' : ''}`, me ? 'bad' : 'good', 'sword', true)
         return
       }
+      if (how === 'purge') { this.announce(me ? 'You were eliminated!' : `${t.name} was eliminated!`, `Lowest score · ${this.toGo()}`, me ? 'bad' : 'good', 'warningCircle', true); return }
       this.announce(me ? 'You were taken out!' : `${t.name} was taken out!`, this.toGo(), 'bad', 'warningCircle'); return
     }
     const sanity = this.mode === 'sanity'
@@ -1579,16 +1636,25 @@ export class Sim {
     if (this.isAuth) this.checkEnd()
   }
 
+  // Steal or Die: a treasure that was taken turns up again after a while (the same spot, a fresh object), so there is always something to steal
+  applyRespawn(id) {
+    const l = this.loot[id]
+    if (!l || !l.taken) return
+    l.taken = false; l.claimed = null; l.group.visible = true
+    this.fx.burst(l.x, l.spot.y + 0.5, l.z, '#9be7ff', 12, 2.4, 1); this.fx.ring(l.x, l.z, '#9be7ff', 3, 0.8)
+  }
+
   applySteal(a, l, alert) {
     if (this.mode === 'sanity') return this.applyTask(a, l)
     if (l.taken) return
     l.taken = true; l.group.visible = false; l.claimed = null
     if (a.human) this.taskCd = 1.8
     this.stolen++; a.stolen++
+    RULES.onSteal(this, a, l)
     this.fx.burst(l.x, l.spot.y + 0.5, l.z, '#ffd23f', 20, 3.6, 1.2); this.fx.ring(l.x, l.z, '#ffe27a', 4, 0.9)
     sfx.steal()
     const mine = this.human?.kind === 'thief'
-    if (a.human) this.toast(`You swiped the ${l.spot.name}!`, 'good', lootIcons[l.spot.kind])
+    if (a.human) this.toast(this.rules === 'sod' ? `You swiped the ${l.spot.name}!` : `You swiped the ${l.spot.name}! (+${l.value})`, 'good', lootIcons[l.spot.kind])
     else if (mine) this.toast(`${a.name} swiped the ${l.spot.name}!`, 'good', lootIcons[l.spot.kind])
     if (alert) {
       const al = { x: alert.x, z: alert.z, t: 14, max: 14, zone: l.spot.zone, r: 10 }
@@ -1604,6 +1670,7 @@ export class Sim {
 
   checkEnd() {
     if (this.status === 'ended' || this.demo) return
+    if (this.mode !== 'sanity' && RULES.rulesCheckEnd(this)) return
     if (this.mode === 'killer') {
       const need = Math.floor(this.target / 2) + 1
       const nm = (a) => (a.human ? 'You' : a.name)
@@ -1618,12 +1685,13 @@ export class Sim {
       if (this.livePolice().length === 0) return this.finish('thieves', 'The ghosts got the citizen!')
       return
     }
-    if (this.stolen >= this.target) return this.finish('thieves', 'The treasure is gone — every last piece!')
+    if (this.target > 0 && this.stolen >= this.target) return this.finish('thieves', 'The treasure is gone — every last piece!')
     if (this.livePolice().length === 0) return this.finish('thieves', 'No officers left to chase them.')
     if (this.freeThieves().length === 0) return this.finish('police', 'Every thief has been caught.')
   }
 
   timeUp() {
+    if (this.mode !== 'sanity' && RULES.rulesTimeUp(this)) return
     if (this.mode === 'killer') {
       const best = this.freeThieves().sort((p, q) => q.stolen - p.stolen)[0]
       return this.finish('thieves', best ? `Time's up! ${best.human ? 'You' : best.name} stole the most.` : "Time's up!", null, best?.id ?? null)
@@ -1660,8 +1728,10 @@ export class Sim {
       thievesFree: this.freeThieves().length, policeLeft: this.livePolice().length,
     }
     // who was who: every player (not the villagers), with the body they ended up in
+    this.result.rules = this.rules; this.result.elimOrder = this.elimOrder
     this.result.roster = this.agents.filter((a) => a.kind !== 'npc').map((a) => ({
       name: a.human ? 'You' : a.name, kind: a.kind, you: !!a.human, slug: a.slug === 'monster' ? (a.formSlug || '') : a.slug,
+      score: a.score || 0, items: a.bag?.length || 0, converted: !!a.converted,
       caught: !!a.caught, out: !a.alive && !a.caught, winner: winId != null ? a.id === winId : (winner === 'thieves' ? a.kind === 'thief' : a.kind === 'police'),
     }))
     this.result.thieves = this.mode === 'killer' ? [] : this.agents.filter((a) => a.kind === 'thief').map((a) => ({ name: a.human ? 'You' : a.name, caught: !!a.caught }))
@@ -1815,7 +1885,7 @@ export class Sim {
         this.prompt = { text: haunt ? `Hold E to spoil the task: ${near.spot.name}` : `Hold E to steal the ${near.spot.name}`, key: 'E' }
         if (held('KeyE') && this.taskCd <= 0) {
           a.stealing = true
-          a.stealP += dt / STEAL_TIME
+          a.stealP += dt / (near.time || STEAL_TIME)
           a.yaw = turnToward(a.yaw, Math.atan2(near.x - a.x, near.z - a.z), 10 * dt)
           a.actor.ov.stealDir.set(Math.sin(a.yaw), 0, Math.cos(a.yaw))
           if (a.stealP >= 1) { this.completeSteal(a, near); a.stealP = 0; a.stealing = false }
@@ -1849,7 +1919,17 @@ export class Sim {
     }
 
     const locked = (a.stealing && !monster) || a.emoting || a.sitting
-    const wantSpeed = (locked || ml === 0 ? 0 : wantRun ? (monster ? RUN * 1.08 : RUN) : a.walkSpeed) * (a.slowT > 0 ? 0.45 : 1)
+    // stamina: running drains it, walking or standing still refills it; at zero you are too tired to run until it has recovered a bit (not in Sanity Mode)
+    let runOk = true
+    if (this.mode !== 'sanity') {
+      const moving = ml > 0 && !locked
+      a.stamina = a.stamina ?? 100
+      if (a.tired && a.stamina >= 30) a.tired = false
+      runOk = !a.tired
+      if (wantRun && moving && runOk) { a.stamina = Math.max(0, a.stamina - 22 * dt); if (a.stamina <= 0) a.tired = true }
+      else a.stamina = Math.min(100, a.stamina + (moving ? 9 : 20) * dt)
+    }
+    const wantSpeed = (locked || ml === 0 ? 0 : wantRun && runOk ? (monster ? RUN * 1.08 : RUN) : a.walkSpeed) * (a.slowT > 0 ? 0.45 : 1)
     a.sprinting = wantSpeed === RUN
     a.speed += (wantSpeed - a.speed) * Math.min(1, dt * 12)
     if (a.speed > 0.05 && ml > 0 && !locked) {
@@ -1873,6 +1953,7 @@ export class Sim {
       else if (this.seatTarget) this.prompt = { text: 'Sit here', key: 'C' }
       else if (this.chatTarget) this.prompt = { text: 'Talk to this villager', key: 'Q' }
     }
+    if (this.rules === 'infection' && a.kind === 'police' && consume('KeyI') && this.inspCd <= 0) this.investigate(a)
     // --- monster: claw
     if (monster) {
       this.fireCd = Math.max(0, this.fireCd - dt)
@@ -2273,6 +2354,9 @@ export class Sim {
     for (const a of this.agents) if (!a.hidden && !a.noClip && !a.remote && a.speed > 0.2) resolve(a)
 
     // ---- rules
+    if (!this.net || this.isAuth) RULES.susTick(this, dt)
+    RULES.rulesTick(this, dt)
+    if (this.inspCd > 0) this.inspCd -= dt
     if (playing && this.isAuth) {
       this.witnessT -= dt; if (this.witnessT <= 0) { this.witnessT = 0.12; this.witnessTick() }
       this.suspTickT -= dt; if (this.suspTickT <= 0) { this.suspTickT = 0.3; this.suspicionTick(0.3) }
@@ -2488,6 +2572,7 @@ export class Sim {
       if (h && a.alive && !a.caught && !a.hidden) {
         if (a === h && !this.spectating) want = this.view === 'fps' && this.status === 'playing' ? null : '#ffd23f'
         else if (this.mode === 'sanity' && a.kind === 'thief' && h.kind === 'police') want = this.ghostT > 0 ? '#ff2d2d' : null
+        else if (this.inspMarks.get(a.id)?.until > this.time && h.kind === 'police') want = this.inspMarks.get(a.id).res ? '#ff9f1a' : '#8fe39b'
         else if (this.mode === 'sanity' && this.ghostT > 0 && a.kind === 'thief') want = '#c9a0ff'
         else if (a.kind === h.kind && a.kind !== 'npc' && this.mode !== 'killer') want = a.kind === 'thief' ? '#ff6fa5' : '#5fa8ff'
         else if (a.spotted > 0 && h.kind === 'police') want = '#ff3355'
@@ -2740,6 +2825,10 @@ export class Sim {
       ghostView: this.spectating ? this.gm : null,
       players: this.net ? this.netPlayers() : null,
       team: this.mode === 'killer' || !h ? null : this.agents.filter((a) => a.kind === h.kind && a.kind !== 'npc').map((a) => ({ id: a.id, name: a.human || a === this.me ? 'You' : a.name, out: !!(a.caught || !a.alive) })),
+      rules: this.rules, stamina: h?.stamina ?? 100, tired: !!h?.tired,
+      bag: (h?.bag || []).slice(-10).map((b) => ({ kind: b.kind, value: this.rules === 'sod' ? 0 : b.value })),
+      sod: this.rules === 'sod' ? { next: Math.max(0, this.elimT), every: this.elimEvery, alive: this.freeThieves().length } : null,
+      inspect: this.rules === 'infection' && h?.kind === 'police' ? { cd: Math.max(0, this.inspCd) } : null,
       hp: h ? h.hp : 100, hurt: this.hurtT > 0, hurtK: Math.min(1, this.hurtT / 1.3), hurtDir: this.hurtDir ?? null,
       prompt: this.prompt,
       stealP: h?.kind === 'thief' ? h.stealP : 0,

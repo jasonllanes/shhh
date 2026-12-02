@@ -10,6 +10,7 @@ const ACT = {
   fire: [() => tapKey('KeyF')],
   aim: [() => touchAim(true), () => touchAim(false)],
   sit: [() => tapKey('KeyC')],
+  inspect: [() => tapKey('KeyI')],
   carry: [() => tapKey('KeyR')],
   flash: [() => tapKey('KeyT')],
   swap: [() => tapKey('KeyX')],
@@ -138,6 +139,7 @@ function PromptButton({ prompt }) {
 
 // which buttons this player has right now
 function wanted(c, hud) {
+  if (c.id === 'inspect' && !hud.inspect) return false
   if (hud.monster && !['fire', 'stick', 'pause', 'view'].includes(c.id)) return false          // a monster can only claw (and walk)
   if (c.who === 'police' && !(hud.canKill && !(c.id === 'aim' && hud.mode === 'killer'))) return false
   if (c.who === 'thief' && hud.role !== 'thief') return false

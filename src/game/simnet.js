@@ -10,6 +10,7 @@
 import * as THREE from 'three'
 import { world, groundHeight } from './world.js'
 import { sfx } from './sfx.js'
+import * as RULES from './rules.js'
 import { consume, input } from './input.js'
 
 export const POSES = ['', 'chat', 'browse', 'sit', 'desk', 'hoe', 'chop', 'draw', 'sweep', 'fish', 'read']
@@ -43,6 +44,7 @@ export const netMethods = {
       case 'door': { const d = world.doors.find((x) => x.id === m.d); if (d) this.setDoor(d, m.open, m.hold || 0); return }
       case 'heat': this.heat += (m.v - this.heat) * 0.5; return
       case 'gasp': sfx.gasp(); return
+      case 'insp': { const x = this.agents.find((q) => q.id === m.id); if (x) this.showInspect(x, !!m.res); return }
       case 'flash': { const a = this.seats[m.s - 1]; if (a && a.kind === this.skillKind() && a.owner === from && this.mode !== 'killer') this.applyFlash(a); return }
       case 'skin': { const a = this.seats[m.s - 1]; if (a && a.kind === this.skillKind() && a.owner === from) this.reskin(a, m.slug); return }
     }
@@ -192,7 +194,8 @@ export const netMethods = {
     switch (m.k) {
       case 'steal': { const a = A(m.s), l = this.loot[m.l]; if (a && l) this.applySteal(a, l, m.al); break }
       case 'cine': { const sh = this.agents.find((x) => x.id === m.sh), tg = this.agents.find((x) => x.id === m.tg); if (sh && tg && !this.cine) this.beginCine(sh, tg, m.kind, true); break }
-      case 'catch': { const t = A(m.s); if (t) this.applyCatch(t, A(m.by), m.how); break }
+      case 'respawn': this.applyRespawn(m.l); break
+      case 'catch': { const t = A(m.s) || this.agents.find((q) => q.id === m.s); if (t) this.applyCatch(t, m.by ? A(m.by) : null, m.how); break }
       case 'elim': { const p = A(m.s); if (p) this.applyEliminate(p, m.why); break }
       case 'spot': { const t = A(m.s); if (t) this.applySpot(t); break }
       case 'end': this.applyEnd(m.winner, m.reason, m.title || undefined, m.winId); break
@@ -209,6 +212,9 @@ export const netMethods = {
     if (m.k === 'steal') {
       const l = this.loot[m.l]
       if (l && (a.kind === 'thief' || this.mode === 'sanity')) this.completeSteal(a, l)       // (Sanity Mode: the citizen finishes tasks)
+    } else if (m.k === 'inspect' && this.rules === 'infection' && a.kind === 'police') {
+      const x = this.agents.find((q) => q.id === m.tgt)
+      if (x && !x.hidden && x.alive && x.kind !== 'police' && Math.hypot(x.x - a.x, x.z - a.z) < 16) this.net.send(from, { t: 'insp', id: x.id, res: RULES.investigateResult(this, x) })
     } else if (m.k === 'claw' && this.isMonster(a)) {
       this.clawHit(a, a.yaw)
     } else if (m.k === 'stab' && this.mode === 'killer') {

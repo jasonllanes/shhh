@@ -7,6 +7,7 @@ import { useWorkshop, mapCards } from '../game/workshop.js'
 import { workshopUnlocked, checkWorkshopPassword } from '../game/workshopAuth.js'
 import { useControlMode } from '../game/controls.js'
 import { MapChooser } from './MapPicker.jsx'
+import { RULESETS, rulesOf, rulesetInfo } from '../game/modes.js'
 
 // On a touch screen there are no keys: hints name the on-screen buttons instead
 const TOUCH_NAME = { E: 'Use', Q: 'Talk', C: 'Sit', V: 'View', Tab: 'Next' }
@@ -126,16 +127,8 @@ const ROLES = {
   random: { name: 'Surprise', card: 'card_cream', pic: 'adventure', sub: 'Let fate decide', tip: 'Switch cameras any time with V — first person is great for sniping, third person for scouting.', desc: 'You’ll find out your role when the round starts. Exciting!' },
 }
 
-export const MODES = [
-  { id: 'steal', name: 'Steal Mode', icon: 'key', desc: 'Thieves vs police' },
-  { id: 'killer', name: 'Serial Killer', icon: 'sword', desc: 'Everyone steals — and hunts' },
-  { id: 'sanity', name: 'Sanity Mode', icon: 'warningCircle', desc: 'Tasks, ghosts & a citizen' },
-]
-export const MODE_INFO = {
-  steal: 'Thieves steal the treasure, the police find them. Seen stealing or shot = out. Shoot a villager and the officer is out.',
-  killer: 'No police: everybody is a villager-lookalike racing to steal — and hunting each other. Shoot a rival to eliminate them; shoot a villager and you are slowed down for a few seconds. First to steal enough, or the last one standing, wins.',
-  sanity: 'The police is a citizen with no weapon, who has to finish every task (maths, puzzles) before time runs out. The thieves are ghosts, glowing red to the citizen: they spoil finished tasks so the citizen must go back and redo them. When the citizen’s sanity is full it is ghost time — the ghosts can kill the citizen!',
-}
+export const MODES = RULESETS                                           // (every ruleset is a card: the mode it runs on plus its own rules)
+export const MODE_INFO = Object.fromEntries(RULESETS.map((r) => [r.id, r.info]))
 
 export const MAPS = [
   { id: 'forest', name: 'Whispering Forest', icon: 'adventure', desc: 'New trails every round' },
@@ -208,14 +201,14 @@ export function Lobby() {
               <h3 className="col-h" style={{ marginTop: '0.2em' }}><Icon name="mail" /> Mode</h3>
               <div className="map-grid three">
                 {MODES.map((m) => (
-                  <button key={m.id} className={`map-card ${s.mode === m.id ? 'sel' : ''}`} onClick={() => { sfx.pop(); setSettings({ mode: m.id, ...(m.id === 'killer' && s.thieves < 2 ? { thieves: 4 } : {}) }) }}>
+                  <button key={m.id} className={`map-card ${rulesOf(s) === m.id ? 'sel' : ''}`} onClick={() => { sfx.pop(); setSettings({ mode: m.mode, rules: m.id, ...(m.mode === 'killer' && s.thieves < 2 ? { thieves: 4 } : {}) }) }}>
                     <Icon name={m.icon} />
                     <div><div className="nm">{m.name}</div><div className="ds">{m.desc}</div></div>
-                    {s.mode === m.id && <Icon name="tickV2" className="tick" />}
+                    {rulesOf(s) === m.id && <Icon name="tickV2" className="tick" />}
                   </button>
                 ))}
               </div>
-              <div className="mode-info">{MODE_INFO[s.mode]}</div>
+              <div className="mode-info">{MODE_INFO[rulesOf(s)]}</div>
               <h3 className="col-h" style={{ marginTop: '0.6em' }}><Icon name="shop" /> Map</h3>
               <MapChooser s={s} set={setSettings} />
               <h3 className="col-h" style={{ marginTop: '0.9em' }}><Icon name="options" /> Camera</h3>
@@ -233,7 +226,8 @@ export function Lobby() {
               <Setting icon="key" name={s.mode === 'killer' ? 'Players' : s.mode === 'sanity' ? 'Ghosts' : 'Thieves'} desc={s.mode === 'killer' ? 'You and the bots' : 'Team up'}><Stepper value={Math.max(s.mode === 'killer' ? 2 : 1, s.thieves)} min={s.mode === 'killer' ? 2 : 1} max={8} onChange={(v) => setSettings({ thieves: v })} /></Setting>
               {s.mode !== 'killer' && <Setting icon="armor" name={s.mode === 'sanity' ? 'Citizens' : 'Police'} desc="Officers on patrol"><Stepper value={s.police} min={1} max={4} onChange={(v) => setSettings({ police: v })} /></Setting>}
               <Setting icon="shop" name="Villagers" desc="Busy folks doing chores"><Stepper value={s.npcs} min={10} max={80} step={5} onChange={(v) => setSettings({ npcs: v })} /></Setting>
-              <Setting icon="chestRuby" name="Treasures" desc="Items the thieves must take"><Stepper value={s.loot} min={3} max={10} onChange={(v) => setSettings({ loot: v })} /></Setting>
+              {rulesOf(s) !== 'tagwar' && <Setting icon="chestRuby" name="Treasures" desc="Items the thieves must take"><Stepper value={s.loot} min={3} max={10} onChange={(v) => setSettings({ loot: v })} /></Setting>}
+              {rulesOf(s) === 'sod' && <Setting icon="timer" name="Elimination every" desc="The lowest score is out"><Stepper value={s.elimEvery ?? 60} min={20} max={180} step={10} onChange={(v) => setSettings({ elimEvery: v })} suffix="s" /></Setting>}
               <Setting icon="timer" name="Round time" desc="Police win at time-out"><Stepper value={s.minutes} min={3} max={12} onChange={(v) => setSettings({ minutes: v })} suffix="m" /></Setting>
               <Setting icon="warningCircle" name="Theft alerts" desc="Police get a ping on thefts"><Toggle value={s.alerts} onChange={(v) => setSettings({ alerts: v })} /></Setting>
               <Setting icon="sword" name="Caught red-handed" desc="Seen stealing = game over"><Toggle value={s.instant} onChange={(v) => setSettings({ instant: v })} /></Setting>

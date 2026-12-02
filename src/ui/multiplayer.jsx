@@ -5,6 +5,7 @@ import { slotIds, slotKind } from '../net/room.js'
 import { Btn, Icon, Ribbon, Stepper, Toggle } from './kit.jsx'
 import { Setting, MAPS, VIEWS, MODES, MODE_INFO } from './screens.jsx'
 import { MapChooser } from './MapPicker.jsx'
+import { rulesOf } from '../game/modes.js'
 import { sfx, unlockAudio, startMusic } from '../game/sfx.js'
 import { requestLock, input } from '../game/input.js'
 import { useWorkshop, mapCards } from '../game/workshop.js'
@@ -186,14 +187,14 @@ export function RoomLobby() {
               <h3 className="col-h" style={{ marginTop: '0.2em' }}><Icon name="settings" /> Room Settings {lock && <span className="lock-chip">🔒 set by the host</span>}</h3>
               <div className="map-grid three">
                 {MODES.map((m) => (
-                  <button key={m.id} className={`map-card ${s.mode === m.id ? 'sel' : ''}`} disabled={lock} onClick={() => { sfx.pop(); set({ mode: m.id }) }}>
+                  <button key={m.id} className={`map-card ${rulesOf(s) === m.id ? 'sel' : ''}`} disabled={lock} onClick={() => { sfx.pop(); set({ mode: m.mode, rules: m.id }) }}>
                     <Icon name={m.icon} />
                     <div><div className="nm">{m.name}</div><div className="ds">{m.desc}</div></div>
-                    {s.mode === m.id && <Icon name="tickV2" className="tick" />}
+                    {rulesOf(s) === m.id && <Icon name="tickV2" className="tick" />}
                   </button>
                 ))}
               </div>
-              <div className="mode-info">{MODE_INFO[s.mode]}</div>
+              <div className="mode-info">{MODE_INFO[rulesOf(s)]}</div>
               <h3 className="col-h" style={{ marginTop: '0.6em' }}><Icon name="shop" /> Map</h3>
               <MapChooser s={s} set={set} lock={lock} />
               <h3 className="col-h" style={{ marginTop: '0.9em' }}><Icon name="options" /> Rules</h3>
@@ -201,7 +202,8 @@ export function RoomLobby() {
               {!killer && <Setting icon="armor" name={s.mode === 'sanity' ? 'Citizens' : 'Police'} desc="Open seats for players"><Stepper locked={lock} value={s.police} min={1} max={4} onChange={(v) => set({ police: v })} /></Setting>}
               <Setting icon="mail" name="Random roles" desc={random ? 'Drawn when the host starts' : 'Everyone picks a seat'}><Toggle disabled={lock} value={random} onChange={(v) => set({ roles: v ? 'random' : 'choose' })} /></Setting>
               <Setting icon="shop" name="Villagers" desc="Busy folks doing chores"><Stepper locked={lock} value={s.npcs} min={10} max={80} step={5} onChange={(v) => set({ npcs: v })} /></Setting>
-              <Setting icon="chestRuby" name={s.mode === 'sanity' ? 'Tasks' : 'Treasures'} desc={s.mode === 'sanity' ? 'Jobs the citizen must finish' : 'Items the thieves must take'}><Stepper locked={lock} value={s.loot} min={3} max={10} onChange={(v) => set({ loot: v })} /></Setting>
+              {rulesOf(s) === 'sod' && <Setting icon="timer" name="Elimination every" desc="The lowest score is out"><Stepper locked={lock} value={s.elimEvery ?? 60} min={20} max={180} step={10} onChange={(v) => set({ elimEvery: v })} suffix="s" /></Setting>}
+              {rulesOf(s) !== 'tagwar' && <Setting icon="chestRuby" name={s.mode === 'sanity' ? 'Tasks' : 'Treasures'} desc={s.mode === 'sanity' ? 'Jobs the citizen must finish' : 'Items the thieves must take'}><Stepper locked={lock} value={s.loot} min={3} max={10} onChange={(v) => set({ loot: v })} /></Setting>}
               <Setting icon="timer" name="Round time" desc="Police win at time-out"><Stepper locked={lock} value={s.minutes} min={3} max={12} onChange={(v) => set({ minutes: v })} suffix="m" /></Setting>
               <Setting icon="warningCircle" name="Theft alerts" desc="Police get a ping on thefts"><Toggle disabled={lock} value={s.alerts} onChange={(v) => set({ alerts: v })} /></Setting>
               <Setting icon="sword" name="Caught red-handed" desc="Seen stealing = game over"><Toggle disabled={lock} value={s.instant} onChange={(v) => set({ instant: v })} /></Setting>

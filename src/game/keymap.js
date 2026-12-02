@@ -8,6 +8,7 @@ export const ACTIONS = [
   { id: 'left', name: 'Move left', def: 'KeyA' },
   { id: 'right', name: 'Move right', def: 'KeyD' },
   { id: 'run', name: 'Run', def: 'ShiftLeft' },
+  { id: 'inspect', name: 'Investigate (Infection guards)', def: 'KeyI' },
   { id: 'use', name: 'Use: steal, tasks, doors', def: 'KeyE' },
   { id: 'sit', name: 'Sit / stand up', def: 'KeyC' },
   { id: 'talk', name: 'Talk to a villager (thieves)', def: 'KeyQ' },

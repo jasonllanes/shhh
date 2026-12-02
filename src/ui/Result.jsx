@@ -23,10 +23,22 @@ function groupsOf(r) {
     { title: sanity ? 'The citizen' : 'The police', icon: 'armor', list: ro.filter((p) => p.kind === 'police') },
   ].filter((g) => g.list.length)
 }
+// the final ranking: by score (best first); in Steal or Die the survivor first, then the others by how late they were eliminated
+function board(r) {
+  const ro = (r.roster || []).filter((p) => p.kind === 'thief' || p.converted)
+  if (r.mode === 'sanity' || !ro.length) return []
+  if (r.rules === 'sod') {
+    const order = r.elimOrder || []
+    const rank = (p) => (p.out || p.caught ? order.findIndex((o) => o.name === p.name) : 1e6)
+    return [...ro].sort((a, b) => (b.winner - a.winner) || (rank(b) - rank(a)) || (b.score - a.score))
+  }
+  return [...ro].sort((a, b) => (b.score - a.score) || (b.items - a.items))
+}
 export function CastModal({ r, onClose }) {
   const groups = groupsOf(r)
+  const rows = board(r)
   const status = (p) => (p.winner ? 'winner' : p.caught ? 'caught' : p.out ? 'out' : 'free')
-  const label = { winner: '★ winner', caught: 'caught', out: 'out' }
+  const label = { winner: '★ winner', caught: r.rules === 'sod' ? 'eliminated' : r.rules === 'tagwar' ? 'converted' : 'caught', out: r.rules === 'sod' ? 'eliminated' : 'out' }
   const tag = (p) => label[status(p)] || (r.mode === 'killer' ? 'alive' : p.kind === 'thief' ? 'got away' : 'still on duty')
   return (
     <div className="modal-wrap cast-wrap" onClick={onClose}>
@@ -47,6 +59,18 @@ export function CastModal({ r, onClose }) {
               </div>
             </div>
           ))}
+          {rows.length > 0 && (
+            <div className="paper cast-group cast-board">
+              <h3><Icon name="gem" /> Leaderboard</h3>
+              {rows.map((p, i) => (
+                <div key={i} className={`lb-row ${p.you ? 'you' : ''} ${p.winner ? 'win' : ''}`}>
+                  <b className="lb-n">{i + 1}</b><span className="lb-name">{p.name}{p.converted ? ' · guard' : ''}</span>
+                  <span className="lb-sc">{p.score} pts · {p.items} {p.items === 1 ? 'item' : 'items'}</span>
+                  <span className="lb-st">{p.winner ? '★ winner' : p.out || p.caught ? (r.rules === 'sod' ? 'eliminated' : 'caught') : ''}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
         <div style={{ display: 'grid', placeItems: 'center', marginTop: '0.4em' }}><Btn color="green" onClick={onClose}>{onClose.label || 'Continue'}</Btn></div>
       </div>
@@ -66,7 +90,7 @@ export function Result() {
   if (cast && r.roster?.length) return <CastModal r={r} onClose={() => setCast(false)} />
   const won = r.youWon
   const hero = won ? (r.role === 'thief' ? 'chestRuby' : 'armor') : 'warningCircle'
-  const winnerText = r.mode === 'killer' ? (r.winnerName ? `${r.winnerName === 'You' ? 'You' : r.winnerName} won!` : 'Nobody won') : r.winner === 'thieves' ? (r.mode === 'sanity' ? 'The ghosts win!' : 'The thieves win!') : (r.mode === 'sanity' ? 'The citizen wins!' : 'The police win!')
+  const winnerText = r.mode === 'killer' ? (r.winnerName ? `${r.winnerName === 'You' ? 'You' : r.winnerName} won!` : 'Nobody won') : r.winner === 'thieves' ? (r.mode === 'sanity' ? 'The ghosts win!' : 'The thieves win!') : (r.mode === 'sanity' ? 'The citizen wins!' : r.rules === 'tagwar' || r.rules === 'infection' ? 'The guards win!' : 'The police win!')
   if (!open) {
     return (
       <div className="result-reopen">

@@ -11,9 +11,10 @@
 import { ICE_SERVERS, forceRelay } from './config.js'
 import { getBackend, normCode, NetError } from './backend.js'
 import { clean as cleanCustom } from '../game/customMap.js'
+import { validRules } from '../game/modes.js'
 
 // ------------------------------------------------------------------ settings --
-export const ROOM_DEFAULTS = { mode: 'steal', roles: 'choose', map: 'forest', variant: 1, thieves: 1, police: 1, npcs: 40, loot: 5, minutes: 6, alerts: true, instant: false, flash: 2, swap: 1, bots: [] }
+export const ROOM_DEFAULTS = { mode: 'steal', rules: 'classic', elimEvery: 60, roles: 'choose', map: 'forest', variant: 1, thieves: 1, police: 1, npcs: 40, loot: 5, minutes: 6, alerts: true, instant: false, flash: 2, swap: 1, bots: [] }
 const MAPS = ['forest', 'office', 'dungeon']
 const clampInt = (v, lo, hi, d) => (Number.isFinite(+v) ? Math.max(lo, Math.min(hi, Math.round(+v))) : d)
 export function normalizeSettings(s = {}) {
@@ -21,6 +22,8 @@ export function normalizeSettings(s = {}) {
   const mode = ['steal', 'killer', 'sanity'].includes(s.mode) ? s.mode : d.mode
   const out = {
     mode,
+    rules: validRules(mode, s.rules),                              // the ruleset on top of the mode (Infection, Tag War, Steal or Die...)
+    elimEvery: clampInt(s.elimEvery, 20, 180, d.elimEvery),        // Steal or Die: seconds between eliminations
     roles: s.roles === 'random' ? 'random' : 'choose',            // players pick their seats, or the roles are drawn when the host starts
     map: MAPS.includes(s.map) ? s.map : d.map,
     variant: s.variant === 2 && !s.custom ? 2 : 1,

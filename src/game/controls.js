@@ -84,6 +84,7 @@ export const TOUCH = [
   { id: 'flash', label: 'Flash', icon: '💥', hint: 'Flashbang: blinds the police', x: 79, y: 52, size: 'small', skill: true, who: 'skill', alt: { x: 66, y: 66 }, page: 'play' },
   { id: 'carry', label: 'Carry', icon: '🧺', hint: 'Basket / broom', x: 87, y: 40, size: 'small', who: 'police', page: 'play' },
   { id: 'swap', label: 'Look', icon: '🎭', hint: 'Switch to another look', x: 87, y: 40, size: 'small', skill: true, who: 'skill', alt: { x: 66, y: 46 }, page: 'play' },
+  { id: 'inspect', label: 'Scan', icon: '🔎', hint: 'Investigate who you are looking at', x: 66, y: 62, size: 'small', who: 'police', page: 'play' },
   { id: 'sit', label: 'Sit', icon: '🪑', hint: 'Sit / stand up', x: 79, y: 88, size: 'small', who: 'all', page: 'play' },
   { id: 'carry2', label: 'Carry', icon: '🧺', hint: 'Basket / broom', x: 66, y: 86, size: 'small', who: 'thief', page: 'play', act: 'carry' },
   { id: 'run', label: 'Run', icon: '💨', hint: 'Tap to switch between walking and running', x: 29, y: 84, who: 'all', page: 'play', toggle: true },
