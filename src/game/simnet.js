@@ -55,7 +55,7 @@ export const netMethods = {
   // ---------------------------------------------------------------- sending ---
   netFlags(a) {
     let f = 0
-    if (a.stealing) f |= F.steal
+    if (a.stealing || a.swipeT > 0) f |= F.steal
     if (a.emoting) f |= F.emote
     if (a.sitting) f |= F.sit
     if (a.sprinting) f |= F.run

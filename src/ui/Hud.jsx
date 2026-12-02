@@ -119,8 +119,13 @@ export function Hud() {
           <div className={`timer pop-text ${hud.timeLeft < 30 ? 'low' : ''}`}><Icon name="timer" />{fmt(hud.timeLeft)}</div>
         </div>
         {hud.sod && <div className={`sodbar ${hud.sod.next < 10 ? 'low' : ''}`}><b>Next elimination</b><span>{fmt(hud.sod.next)}</span><small>{hud.sod.alive} still in · the lowest score goes</small></div>}
-        {hud.stamina < 99 && hud.mode !== 'sanity' && hud.status === 'playing' && <div className={`stamina ${hud.tired ? 'tired' : ''}`}><span>{hud.tired ? 'Out of breath' : 'Stamina'}</span><Bar value={hud.stamina / 100} color={hud.tired ? 'red' : 'green'} style={{ width: '8em' }} /></div>}
-        {hud.bag?.length > 0 && hud.mode !== 'sanity' && <div className="bag" title="What you have stolen">{hud.bag.map((b, i) => <span key={i} className="bag-i"><Icon name={lootIcons[b.kind] || 'coin'} />{b.value > 0 && <small>+{b.value}</small>}</span>)}</div>}
+        {hud.status === 'playing' && !hud.ghostView && (
+          <div className="vitals">
+            {hud.bag?.length > 0 && hud.mode !== 'sanity' && <div className="bag" title="What you have stolen">{hud.bag.map((b, i) => <span key={i} className="bag-i"><Icon name={lootIcons[b.kind] || 'coin'} />{b.value > 0 && <small>+{b.value}</small>}</span>)}</div>}
+            {(hud.mode === 'killer' || (hud.role === 'police' && hud.mode === 'sanity' && hud.hp < 100)) && <div className="vbar"><span>Health</span><Bar value={hud.hp / 100} color="red" style={{ width: '9em' }} /></div>}
+            {hud.stamina < 99 && hud.mode !== 'sanity' && <div className={`vbar ${hud.tired ? 'tired' : ''}`}><span>{hud.tired ? 'Out of breath' : 'Stamina'}</span><Bar value={hud.stamina / 100} color={hud.tired ? 'red' : 'green'} style={{ width: '9em' }} /></div>}
+          </div>
+        )}
         {hud.inspect && <div className="inspect-hint">{hud.inspect.cd > 0 ? `Investigate ready in ${Math.ceil(hud.inspect.cd)}s` : touch ? 'Tap Investigate while looking at someone' : `Press ${keyOf('inspect')} to investigate who you are looking at`}</div>}
         {hud.mode === 'sanity' && <div className={`sanity ${hud.ghostT > 0 ? 'ghost' : ''}`}><b>{hud.ghostT > 0 ? `GHOST TIME ${Math.ceil(hud.ghostT)}s` : 'Citizen’s sanity'}</b><Bar value={hud.ghostT > 0 ? hud.ghostT / 20 : hud.sanity / 100} color={hud.ghostT > 0 ? 'pink' : 'cyan'} style={{ width: '12em' }} /></div>}
         {hud.mode === 'sanity' && hud.ghostT > 0 && <div className="ghost-tint" />}
@@ -134,10 +139,8 @@ export function Hud() {
           </div>
         )}
         {hud.ghostView && <div className="ghost-hint pop-text">👻 Ghost · {hud.ghostView === 'free' ? 'free camera' : hud.ghostView === 'police' ? 'police view' : 'player view'} {touch ? '— use the buttons to change view, watch the next player and fly up or down' : <>— <kbd>{keyOf('ghost')}</kbd> change view · <kbd>{keyOf('next')}</kbd> next · <kbd>{keyOf('up')}</kbd>/<kbd>{keyOf('sit')}</kbd> up/down</>}</div>}
-        {hud.mode === 'killer' && <div className="hp"><Icon name="warningCircle" style={{ height: '1.4em' }} /><Bar value={hud.hp / 100} color="red" style={{ width: '9em' }} /></div>}
         {hud.hurt && <div className="hurt-tint" />}
         {hud.hurtK > 0 && <div className="hurt-edges" style={{ '--k': hud.hurtK, '--top': hud.hurtDir == null ? 0.5 : Math.max(0, Math.cos(hud.hurtDir)), '--right': hud.hurtDir == null ? 0.5 : Math.max(0, Math.sin(hud.hurtDir)), '--bottom': hud.hurtDir == null ? 0.5 : Math.max(0, -Math.cos(hud.hurtDir)), '--left': hud.hurtDir == null ? 0.5 : Math.max(0, -Math.sin(hud.hurtDir)) }}><i className="e top" /><i className="e right" /><i className="e bottom" /><i className="e left" /></div>}
-        {hud.role === 'police' && hud.mode === 'sanity' && hud.hp < 100 && <div className="hp low-hp"><Icon name="warningCircle" style={{ height: '1.4em' }} /><Bar value={hud.hp / 100} color="red" style={{ width: '9em' }} /></div>}
         {((hud.team && hud.team.length > 1) || (hud.players && hud.players.length > 1)) && (
           <div className="players paper tan">
             {hud.team && hud.team.length > 1 && <><div className="guide-h"><Icon name={thief ? 'key' : 'armor'} /> {thief ? (hud.mode === 'sanity' ? 'Fellow ghosts' : 'Fellow thieves') : (hud.mode === 'sanity' ? 'Citizens' : 'Fellow police')}</div>{hud.team.map((p) => <div key={p.id} className={`pl ${p.out ? 'out' : ''}`}><i className="mate" />{p.name}{p.out ? ' 👻' : ''}</div>)}</>}

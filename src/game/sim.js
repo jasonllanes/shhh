@@ -1318,9 +1318,9 @@ export class Sim {
 
   // Serial Killer Mode: a quiet knife. You have to be right next to someone (and facing them); it takes three stabs; nothing flashes
   // or bangs, so nobody can tell who did it.
-  stab(a) {
-    this.fireCd = 0.8
-    const dir = this.view === 'fps' ? this.cam.yaw : a.yaw
+  // who a stab would hit right now: the nearest player or villager within 2.3 m, roughly in front of where you are looking
+  stabTargetOf(a) {
+    const dir = a.human ? this.cam.yaw : a.yaw
     let best = null, bd = 2.3
     for (const x of this.agents) {
       if (x === a || x.hidden || !x.alive || x.caught || (x.kind !== 'npc' && x.kind !== 'thief')) continue
@@ -1328,7 +1328,15 @@ export class Sim {
       if (d >= bd || Math.abs(wrap(Math.atan2(x.x - a.x, x.z - a.z) - dir)) > 1.2) continue
       bd = d; best = x
     }
-    if (!best) return
+    return best
+  }
+  stab(a) {
+    this.fireCd = 0.8
+    a.swipeT = 0.35; a.atkT = 6                                  // (the swing shows, and an attack is suspicious for a while)
+    const best = this.stabTargetOf(a)
+    sfx.shot()
+    if (!best) { if (a.human && this.time - (this.missT || -9) > 1.5) { this.missT = this.time; this.toast('Nobody in reach: get within 2 m of someone and face them', 'bad', 'warningCircle') } return }
+    a.yaw = Math.atan2(best.x - a.x, best.z - a.z)
     if (best.kind === 'npc') return this.resolveShot(a, best)
     if (this.net && !this.isAuth) this.net.toHost({ t: 'in', k: 'stab', s: a.id, tgt: best.id })
     else this.damage(best, 34, a)
@@ -1978,7 +1986,14 @@ export class Sim {
       else if (fps || this.aimMode === 'hold') this.scoped = input.rmb            // hold right-click to aim
       else if (rp) this.scoped = !this.scoped                                // tap right-click to scope, tap again to unscope
       if (a.sitting && (key || click)) a.sitting = false      // stand up to shoot
-      if (this.mode === 'killer') { if (this.fireCd <= 0 && (key || click)) this.stab(a) }
+      if (this.mode === 'killer') {
+        if (this.fireCd <= 0 && (key || click)) this.stab(a)
+        a.swipeT = Math.max(0, (a.swipeT || 0) - dt)
+        if (a.swipeT > 0) { a.actor.ov.stealDir.set(Math.sin(a.yaw), 0, Math.cos(a.yaw)); a.actor.target.steal = 1 }
+        else if (!a.stealing) a.actor.target.steal = 0
+        const near = this.stabTargetOf(a)
+        if (near && !this.prompt && !a.sitting) this.prompt = { text: 'Stab', key: 'F' }       // someone is in reach: say how to attack
+      }
       else if (fps) { if (this.fireCd <= 0 && (key || (click && input.locked))) this.humanFire(a) }
       else if (this.scoped && this.fireCd <= 0 && (key || click)) { if (this.hover) this.tpsFire(a, this.hover); else this.tpsMiss(a) }
     } else {

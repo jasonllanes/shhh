@@ -72,7 +72,7 @@ function Stick({ c, p, s, editing, onSel, picked }) {
   )
 }
 
-function Button({ c, p, s, editing, on, badge, onSel, picked, claw }) {
+function Button({ c, p, s, editing, on, badge, onSel, picked, claw, knife }) {
   const [down, setDown] = useState(false)
   const [latched, setLatched] = useState(false)           // (toggle buttons such as Run: tap on, tap off)
   const act = ACT[c.id] || []
@@ -95,8 +95,8 @@ function Button({ c, p, s, editing, on, badge, onSel, picked, claw }) {
         </button>
       ) : (
       <button type="button" className={`tbtn ${c.size || ''} ${c.skill ? 'skillb' : ''} ${c.skill && badge === 0 ? 'spent' : ''} ${down || on ? 'down' : ''} ${editing ? 'editing' : ''} ${picked ? 'picked' : ''}`} {...h} onContextMenu={(e) => e.preventDefault()} aria-label={c.hint || c.label}>
-        <span className="ti">{c.id === 'fire' && claw ? '🐾' : c.icon}</span>
-        <span className="tl">{c.id === 'fire' && claw ? 'Claw' : c.label}</span>
+        <span className="ti">{c.id === 'fire' && claw ? '🐾' : c.id === 'fire' && knife ? '🗡' : c.icon}</span>
+        <span className="tl">{c.id === 'fire' && claw ? 'Claw' : c.id === 'fire' && knife ? 'Stab' : c.label}</span>
         {badge != null && <span className="tbadge">×{badge}</span>}
       </button>
       )}
@@ -160,7 +160,7 @@ export function TouchControls({ hud, editing = false, page: forced, lookOnly = f
       {!editing && hud?.prompt && hud.status === 'playing' && <PromptButton prompt={hud.prompt} />}
       {shown.map((c) => {
         const p = placeOf(c, layout, c.who === 'skill' && hud?.role === 'police'), z = s * scaleOf(c.id, layout)
-        return c.joystick ? <Stick key={c.id} c={c} p={p} s={z} editing={editing} onSel={onSel} picked={sel === c.id} /> : <Button key={c.id} c={c} p={p} s={z} editing={editing} onSel={onSel} picked={sel === c.id} on={c.id === 'aim' && !!hud?.scoped} claw={!!hud?.monster} badge={c.id === 'flash' ? hud?.skills?.flash : c.id === 'swap' ? hud?.skills?.swap : undefined} />
+        return c.joystick ? <Stick key={c.id} c={c} p={p} s={z} editing={editing} onSel={onSel} picked={sel === c.id} /> : <Button key={c.id} c={c} p={p} s={z} editing={editing} onSel={onSel} picked={sel === c.id} on={c.id === 'aim' && !!hud?.scoped} claw={!!hud?.monster} knife={hud?.mode === 'killer'} badge={c.id === 'flash' ? hud?.skills?.flash : c.id === 'swap' ? hud?.skills?.swap : undefined} />
       })}
     </div>
   )
