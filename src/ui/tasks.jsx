@@ -166,11 +166,12 @@ export function Simon({ onDone }) {
 // ---- Prime the shields: tap every red panel until all are white --------------------------------------------------------------
 export function Shield({ onDone }) {
   const [on, setOn] = useState(() => { const a = Array(7).fill(false); shuffle([0, 1, 2, 3, 4, 5, 6]).slice(0, ri(4, 6)).forEach((i) => { a[i] = true }); return a })
+  const left = useRef(on)
   const tap = (i) => {
-    if (!on[i]) return
+    if (!left.current[i]) return
     sfx.pop()
-    const n = on.map((v, j) => (j === i ? false : v)); setOn(n)
-    if (!n.some(Boolean)) setTimeout(() => onDone(true), 250)
+    left.current = left.current.map((v, j) => (j === i ? false : v)); setOn(left.current)
+    if (!left.current.some(Boolean)) setTimeout(() => onDone(true), 250)
   }
   return (
     <div className="tk">
@@ -183,10 +184,12 @@ export function Shield({ onDone }) {
 // ---- Clean up: tap every pile of dust --------------------------------------------------------------------------------------
 export function Dust({ onDone }) {
   const [piles, setPiles] = useState(() => Array.from({ length: 7 }, (_, i) => ({ id: i, x: ri(6, 86), y: ri(10, 74), r: ri(0, 360) })))
+  const rest = useRef(piles)
   const clear = (id) => {
+    if (!rest.current.some((p) => p.id === id)) return
     sfx.pop()
-    const n = piles.filter((p) => p.id !== id); setPiles(n)
-    if (!n.length) setTimeout(() => onDone(true), 250)
+    rest.current = rest.current.filter((p) => p.id !== id); setPiles(rest.current)
+    if (!rest.current.length) setTimeout(() => onDone(true), 250)
   }
   return (
     <div className="tk">
