@@ -185,7 +185,7 @@ export class Sim {
     this.rules = rulesOf(settings)                             // the ruleset on top of the mode: classic | infection | tagwar | race | sod | sanity
     this.elimEvery = Math.max(20, Math.min(180, +settings.elimEvery || 60)); this.elimT = this.elimEvery; this.elimCount = 0       // Steal or Die: seconds between eliminations
     this.respawnQ = []; this.inspMarks = new Map(); this.inspCd = 0; this.elimOrder = []
-    this.target = this.rules === 'tagwar' ? 0 : (settings.loot || 5)
+    this.target = settings.loot || 5; this.convCount = 0
     this.nextId = 1
     this.fireCd = 0
     this.shotRecent = 0
@@ -235,7 +235,7 @@ export class Sim {
       const rr = (a, b) => a + rng() * (b - a)
       const pk = (arr) => arr[Math.floor(rng() * arr.length)]
       const shuffle = (arr) => { const o = [...arr]; for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [o[i], o[j]] = [o[j], o[i]] } return o }
-      const spots = shuffle(world.lootSpots).slice(0, this.rules === 'tagwar' ? 0 : s.loot)       // (Tag War has no treasure)
+      const spots = shuffle(world.lootSpots).slice(0, s.loot)
       for (const sp of spots) this.addLoot(sp)
       this.addHides()
 
@@ -1511,15 +1511,20 @@ export class Sim {
     if (t.tb?.target) t.tb.target.claimed = null
     t.tb = null
     if (!t.human && !t.remote) { this.initPoliceBot(t); t.st = 'choose' }
+    // recruited: it reappears in the middle of the map (a fixed ring around the centre, so every screen agrees on where) and goes on as a guard
+    this.fx.burst(t.x, 1.4, t.z, '#6fa8ff', 18, 3, 1.2)
+    const ctr = world.cfg.center, ang = (this.convCount++) * 2.399, sp = nearestFreePoint(ctr.x + Math.sin(ang) * 5, ctr.z + Math.cos(ang) * 5)
+    t.x = sp.x; t.z = sp.z; t.hidden = false; t.actor.root.visible = true; t.hideIn = null; t.yaw = ang + Math.PI
     this.fx.burst(t.x, 1.4, t.z, '#6fa8ff', 24, 3.6, 1.3); this.fx.ring(t.x, t.z, '#6fa8ff', 5, 1)
     sfx.busted()
+    if (t.human) { this.cam.yaw = t.yaw }
     for (const p of this.livePolice()) p.susp?.delete(t.id)
     const me = t.human, bn = by?.name || 'A guard'
-    this.announce(me ? 'You were caught — you are a guard now!' : `${t.name} was converted!`, `${bn === 'You' ? 'You' : bn} tagged ${me ? 'you' : t.name} · ${this.toGo()}`, me ? 'bad' : 'good', 'armor', true)
+    this.announce(me ? 'You were caught — you are a guard now!' : `${t.name} was converted!`, `${bn === 'You' ? 'You' : bn} busted ${me ? 'you' : t.name} · back at the middle as a guard · ${this.toGo()}`, me ? 'bad' : 'good', 'armor', true)
     if (t.human) {
       if (!this.viewmodel) this.viewmodel = new Viewmodel()
       this.hands = new Hands('#1c3260')
-      this.toast('Now catch the thieves that are left. Shoot only when you are sure!', 'good', 'armor')
+      this.toast('You respawned in the middle of the map as a guard. Catch the thieves that are left!', 'good', 'armor')
     }
     if (!this.net || this.isAuth) this.checkEnd()
   }

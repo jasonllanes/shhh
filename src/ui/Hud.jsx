@@ -28,8 +28,8 @@ const RULE_ROLE = {
     police: { name: 'Guard', icon: 'armor', card: 'card_blue', goal: 'Watch behaviour: who runs, zig-zags, or lingers by the treasure? Use Investigate on a suspect (not always right!). Shoot only when you are sure — a villager means you are out.' },
   },
   tagwar: {
-    thief: { name: 'Thief', icon: 'key', card: 'card_pink', goal: 'There is no treasure: just stay hidden among the villagers until the timer ends. If a guard shoots you, you become a guard.' },
-    police: { name: 'Guard', icon: 'armor', card: 'card_blue', goal: 'Find the thieves and shoot them: every thief you hit becomes a guard on your team. Hit a villager and you are out!' },
+    thief: { name: 'Thief', icon: 'key', card: 'card_pink', goal: 'Steal the treasure like in Classic, but be careful: if a guard shoots you, you are recruited. You respawn in the middle of the map as a guard and hunt the other thieves.' },
+    police: { name: 'Guard', icon: 'armor', card: 'card_blue', goal: 'Find the thieves and shoot them: every thief you hit turns into a guard on your team and respawns in the middle of the map. Hit a villager and you are out!' },
   },
 }
 const SOD_ROLE = { name: 'Player', icon: 'chestSkull', card: 'card_pink', goal: 'Everybody steals, and everybody carries a hidden knife. Scores are secret: every minute the lowest score is eliminated. Steal rare things, stab rivals, survive.' }
@@ -40,7 +40,7 @@ const guideRows = (thief, view, hud, aimMode) => {
   return [
     [`${k('forward')}${k('left')}${k('back')}${k('right')}`, 'Move'], [k('run'), 'Run'], ['Esc', 'Pause'], ['Alt', 'Free mouse'],
     ...(hud.mode === 'killer' ? [[`Click / ${k('fire')}`, 'Stab (get close)']] : hud.monster ? [['Click', 'Claw the citizen']] : hud.canKill ? [['R-click', aimMode === 'hold' ? 'Hold to aim' : 'Aim (tap)'], ['Click', 'Shoot']] : []),
-    ...(hud.mode === 'sanity' ? [[thief ? `Hold ${k('use')}` : k('use'), thief ? 'Spoil a finished task' : 'Do a task']] : thief && hud.rules !== 'tagwar' ? [[`Hold ${k('use')}`, 'Steal']] : []),
+    ...(hud.mode === 'sanity' ? [[thief ? `Hold ${k('use')}` : k('use'), thief ? 'Spoil a finished task' : 'Do a task']] : thief ? [[`Hold ${k('use')}`, 'Steal']] : []),
     ...(hud.inspect ? [[k('inspect'), 'Investigate (look at someone)']] : []),
     [k('use'), 'Open doors'], ...(thief ? [[k('talk'), 'Talk to a villager']] : []), [k('sit'), 'Sit down'], [k('carry'), 'Carry a basket / broom'], ...(hud.skills ? [...(hud.skills.flashOn ? [[k('flash'), 'Flashbang']] : []), [k('swap'), 'Switch look']] : []),
     ...(view === 'tps' && !hud.camLock ? [['Wheel', 'Camera zoom']] : []), [k('view'), view === 'fps' ? '3rd person' : '1st person'],
@@ -152,7 +152,7 @@ export function Hud() {
         <div className="hud-left">
           <div className="paper tan badge-card">
             <Icon name={r.icon} />
-            <div><div className="r">{r.name}</div><div className="o">{hud.rules === 'tagwar' ? (thief ? 'Stay hidden' : 'Convert the thieves') : hud.rules === 'infection' && !thief ? 'Investigate & catch' : hud.rules === 'sod' ? 'Steal, stab, survive' : hud.mode === 'killer' ? 'Out-steal & outlast' : hud.mode === 'sanity' ? (thief ? 'Spoil the tasks' : 'Finish the tasks') : thief ? 'Steal the treasure' : 'Catch the thief'}</div></div>
+            <div><div className="r">{r.name}</div><div className="o">{hud.rules === 'tagwar' ? (thief ? 'Steal — or be recruited' : 'Recruit the thieves') : hud.rules === 'infection' && !thief ? 'Investigate & catch' : hud.rules === 'sod' ? 'Steal, stab, survive' : hud.mode === 'killer' ? 'Out-steal & outlast' : hud.mode === 'sanity' ? (thief ? 'Spoil the tasks' : 'Finish the tasks') : thief ? 'Steal the treasure' : 'Catch the thief'}</div></div>
           </div>
           {thief && hud.mode !== 'killer' && (
             <div className="heat">
@@ -169,7 +169,7 @@ export function Hud() {
           <button className="view-btn" onClick={() => bus.sim?.toggleView()} title="Switch camera">
             <kbd>{keyOf('view')}</kbd> {hud.view === 'fps' ? 'First person' : 'Third person'}
           </button>
-          {hud.rules !== 'tagwar' && <div className="tasks paper">
+          <div className="tasks paper">
             <div className="tasks-h">
               <Icon name="mail" />
               <b>{hud.mode === 'sanity' ? 'Tasks' : thief ? 'Your tasks' : 'Mission'}</b>
@@ -191,7 +191,7 @@ export function Hud() {
               </div>
             ))}
             {thief && <div className="task-foot">{hud.mode === 'sanity' ? 'Spoil finished tasks so the citizen must redo them!' : 'Never steal where a guard can see you!'}</div>}
-          </div>}
+          </div>
         </div>
 
         <div className="hud-right">

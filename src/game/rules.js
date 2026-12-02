@@ -76,10 +76,10 @@ export function rulesCheckEnd(sim) {
     if (live.length <= 1) { sim.finish('thieves', live[0] ? `${nm(live[0])} ${nm(live[0]) === 'You' ? 'are' : 'is'} the last survivor!` : 'Nobody is left.', null, live[0]?.id ?? null); return true }
     return true                                                          // (no first-to-N race here: only the last survivor wins)
   }
-  if (sim.rules === 'tagwar') {
-    if (sim.freeThieves().length === 0) { sim.finish('police', 'Every thief was converted into a guard.'); return true }
-    if (sim.livePolice().length === 0) { sim.finish('thieves', 'No guards left to chase them.'); return true }
-    return true
+  if (sim.rules === 'tagwar') {                                          // like Classic (treasure, guards...), but a bust converts instead of ending the thief's round
+    const gone = sim.target > 0 && sim.stolen >= sim.target
+    if (!gone && sim.freeThieves().length === 0) { sim.finish('police', 'Every thief was converted into a guard.'); return true }
+    return false
   }
   return false
 }
@@ -87,11 +87,6 @@ export function rulesTimeUp(sim) {
   if (sim.rules === 'sod') {
     const best = sim.freeThieves().sort((p, q) => (q.score || 0) - (p.score || 0))[0]
     sim.finish('thieves', best ? `Time's up! ${best.human ? 'You' : best.name} had the highest score.` : "Time's up!", null, best?.id ?? null); return true
-  }
-  if (sim.rules === 'tagwar') {
-    const n = sim.freeThieves().length
-    if (n > 0) sim.finish('thieves', `Time's up! ${n === 1 ? 'A thief' : `${n} thieves`} stayed hidden.`); else sim.finish('police', 'Every thief was converted into a guard.')
-    return true
   }
   return false
 }
