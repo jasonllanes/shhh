@@ -157,6 +157,7 @@ export function Hud() {
               <Bar value={hud.heat} color={hud.heat > 0.7 ? 'red' : 'yellow'} style={{ width: '9em' }} />
             </div>
           )}
+          {hud.chancesLeft != null && <div className="chances" title="Wrong shots on villagers before you are out">{Array.from({ length: hud.chancesTotal }, (_, i) => <span key={i} className={i < hud.chancesLeft ? 'on' : ''}>♥</span>)}<small>chances</small></div>}
           {hud.skills && (
             <div className="skills">
               {hud.skills.flashOn && <div className={`skill ${hud.skills.flash ? '' : 'out'}`}><kbd>{keyOf('flash')}</kbd><span>💥 Flashbang</span><b>×{hud.skills.flash}</b></div>}

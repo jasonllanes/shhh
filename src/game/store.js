@@ -4,6 +4,7 @@ export const DEFAULT_SETTINGS = {
   mode: 'steal',       // 'steal' | 'killer' (Serial Killer) | 'sanity'
   rules: 'classic',    // the ruleset on top of the mode: classic | infection | tagwar | race | sod | sanity (see modes.js)
   elimEvery: 60,       // Steal or Die: seconds between eliminations
+  chances: 1,          // Classic: how many innocent villagers an officer may shoot before they are out
   roles: 'choose',     // online: 'choose' (pick a seat) | 'random' (drawn at the start)
   custom: null,        // Map Workshop: the changes made to the picked map (see customMap.js)
   customId: null,

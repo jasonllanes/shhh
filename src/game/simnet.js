@@ -195,6 +195,7 @@ export const netMethods = {
       case 'steal': { const a = A(m.s), l = this.loot[m.l]; if (a && l) this.applySteal(a, l, m.al); break }
       case 'cine': { const sh = this.agents.find((x) => x.id === m.sh), tg = this.agents.find((x) => x.id === m.tg); if (sh && tg && !this.cine) this.beginCine(sh, tg, m.kind, true); break }
       case 'respawn': this.applyRespawn(m.l); break
+      case 'strike': { const a = A(m.s); if (a) this.applyStrike(a, m.left); break }
       case 'catch': { const t = A(m.s) || this.agents.find((q) => q.id === m.s); if (t) this.applyCatch(t, m.by ? A(m.by) : null, m.how); break }
       case 'elim': { const p = A(m.s); if (p) this.applyEliminate(p, m.why); break }
       case 'spot': { const t = A(m.s); if (t) this.applySpot(t); break }

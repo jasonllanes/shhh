@@ -861,3 +861,7 @@ body.touch .sodbar { top: 3em; font-size: 0.8em; }
 .lb-row.you { box-shadow: inset 0 0 0 0.14em #ffd23f; }
 .lb-row.win { color: #1f7a3c; }
 .lb-n { text-align: center; } .lb-sc { font-size: 0.85em; opacity: 0.85; } .lb-st { font-size: 0.8em; text-align: right; opacity: 0.9; }
+
+.chances { display: flex; align-items: center; gap: 0.15em; margin-top: 0.3em; padding: 0.1em 0.6em; width: fit-content; border-radius: 1em; background: rgba(255, 246, 224, 0.92); border: 0.12em solid var(--cocoa-2); font-weight: 800; }
+.chances span { color: #cdbfb0; font-size: 1.1em; } .chances span.on { color: #ff4d6d; }
+.chances small { margin-left: 0.4em; font-size: 0.75em; color: var(--cocoa); }

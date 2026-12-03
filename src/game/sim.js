@@ -183,6 +183,7 @@ export class Sim {
     this.timeLeft = (settings.minutes || 6) * 60
     this.stolen = 0
     this.rules = rulesOf(settings)                             // the ruleset on top of the mode: classic | infection | tagwar | race | sod | sanity
+    this.chances = Math.max(1, Math.min(5, Math.round(+settings.chances) || 1))              // Classic: wrong shots an officer may make before they are out
     this.elimEvery = Math.max(20, Math.min(180, +settings.elimEvery || 60)); this.elimT = this.elimEvery; this.elimCount = 0       // Steal or Die: seconds between eliminations
     this.respawnQ = []; this.inspMarks = new Map(); this.inspCd = 0; this.elimOrder = []
     this.target = this.rules === 'tagwar' ? 0 : (settings.loot || 5)
@@ -1577,8 +1578,21 @@ export class Sim {
   eliminatePolice(p, why) {
     if (!p.alive) return
     if (this.net && !this.isAuth) return
+    if (why === 'innocent' && this.rules === 'classic' && this.mode === 'steal' && this.chances > 1) {         // a wrong shot costs a chance first
+      p.strikes = (p.strikes || 0) + 1
+      if (p.strikes < this.chances) { const left = this.chances - p.strikes; this.netEmit({ k: 'strike', s: p.id, left }); this.applyStrike(p, left); return }
+    }
     this.netEmit({ k: 'elim', s: p.id, why })
     this.applyEliminate(p, why)
+  }
+
+  // an officer shot an innocent villager but still has chances left
+  applyStrike(p, left) {
+    p.strikes = this.chances - left
+    sfx.lose()
+    if (p.human) { this.hurtT = 0.7 }
+    this.announce('The Police shot a citizen!', `${p.human ? 'You have' : `${p.name} has`} ${left} ${left === 1 ? 'chance' : 'chances'} left`, 'bad', 'warningCircle', true)
+    this.toast(p.human ? `Wrong person! ${left} ${left === 1 ? 'chance' : 'chances'} left.` : `${p.name} shot a villager (${left} left)`, 'bad', 'warningCircle')
   }
 
   applyEliminate(p, why) {
@@ -2835,6 +2849,8 @@ export class Sim {
       heat: this.heat,
       blind: Math.max(0, (this.me || h)?.blindT || 0),
       hiding: h?.hideIn ? h.hideIn.kind : null,
+      chancesLeft: (this.me || h)?.kind === 'police' && this.rules === 'classic' && this.mode === 'steal' && this.chances > 1 ? Math.max(0, this.chances - ((this.me || h).strikes || 0)) : null,
+      chancesTotal: this.chances,
       skills: (this.me || h)?.kind === this.skillKind() ? { flash: (this.me || h).flash || 0, swap: (this.me || h).swap || 0, flashOn: this.mode !== 'killer' } : null,
       zoom: this.zoom,
       camLock: (world.cfg.cam.distRange || [0, 1])[0] === (world.cfg.cam.distRange || [0, 1])[1],       // a fixed-angle map: no camera zoom
