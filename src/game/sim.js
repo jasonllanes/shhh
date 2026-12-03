@@ -2743,7 +2743,9 @@ export class Sim {
       const cp = Math.cos(c.pitchF), sp = Math.sin(c.pitchF)
       this.viewDir.set(Math.sin(c.yaw) * cp, -sp, Math.cos(c.yaw) * cp)
       const sitDrop = h.actor.ov.sit * Math.max(0, Math.min(0.85, h.actor.pelvisH - 0.1 - h.actor.seatH))
-      this.camPos.set(h.x, groundHeight(h.x, h.z) + 1.62 + bob - sitDrop, h.z)
+      const eyeWant = h.slug === 'deer' ? (h.emoting ? 0.8 : 1.35) : 1.62                        // (a deer sees the world from a deer's height, and ducks its head to graze)
+      this.eyeY = (this.eyeY ?? eyeWant) + (eyeWant - (this.eyeY ?? eyeWant)) * 0.18
+      this.camPos.set(h.x, groundHeight(h.x, h.z) + this.eyeY + bob - sitDrop, h.z)
       c.pos.copy(this.camPos); c.look.copy(this.camPos).add(this.viewDir)
       c.fov = 76 - this.zoom * 26 - this.dark * 18
       return
@@ -2818,7 +2820,7 @@ export class Sim {
     if (hd) {
       if (hd.group.parent !== camera) camera.add(hd.group)
       const h = this.human
-      hd.update(dt, { mode: h.emoting ? 'talk' : h.stealing ? 'steal' : 'none', visible: this.view === 'fps' && this.status === 'playing' && h.alive && !this.paused })
+      hd.update(dt, { mode: h.emoting ? 'talk' : h.stealing ? 'steal' : 'none', visible: this.view === 'fps' && this.status === 'playing' && h.alive && !this.paused && h.slug !== 'deer' })       // (a deer has no hands)
     }
   }
 
