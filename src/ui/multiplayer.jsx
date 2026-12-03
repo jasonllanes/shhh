@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useStore } from '../game/store.js'
 import { useNet, getRoom } from '../net/session.js'
+import { inviteFromUrl } from '../net/config.js'
 import { slotIds, slotKind } from '../net/room.js'
 import { Btn, Icon, Ribbon, Stepper, Toggle } from './kit.jsx'
 import { Setting, MAPS, VIEWS, MODES, MODE_INFO } from './screens.jsx'
@@ -29,7 +30,36 @@ const stopKeys = (e) => e.stopPropagation()
 export function MultiplayerMenu() {
   const go = useStore((s) => s.go)
   const { name, setName, joinCode, setJoinCode, busy, error, create, join, backend, backendLabel } = useNet()
+  const [full, setFull] = useState(false)                       // an invitation link shows only "your name + Join"; this opens the whole menu
   const canJoin = joinCode.length === 6 && !busy
+  if (inviteFromUrl && !full) {
+    return (
+      <>
+        <div className="tint" />
+        <div className="lobby-wrap">
+          <div className="lobby notebook mp-menu">
+            <div className="title-bar"><Ribbon color="cyan"><span>You’re invited!</span></Ribbon></div>
+            <div className="inner mp-inner">
+              <div className="paper mp-card" style={{ gridColumn: '1 / -1' }}>
+                <h3 className="col-h"><Icon name="mail" /> Join the room</h3>
+                <div className="invite"><div className="code-chip" aria-label="invitation id">{pretty(joinCode || inviteFromUrl)}</div></div>
+                <p>Type your name and hop in — you will land straight in the room lobby.</p>
+                <input className="mp-input" autoFocus value={name} maxLength={16} placeholder="Your name" onChange={(e) => setName(e.target.value)}
+                  onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter' && name.trim() && canJoin) { unlockAudio(); startMusic(); join() } }} onKeyUp={stopKeys} />
+                <Btn color="green" size="big" icon="energy" sound="confirm" disabled={!canJoin || !name.trim()} onClick={() => { unlockAudio(); startMusic(); join() }}>{busy ? 'Joining…' : 'Join Room'}</Btn>
+              </div>
+            </div>
+            {error && <div className="paper mp-error" role="alert">{error}</div>}
+            <div className="foot">
+              <Btn color="cream" size="small" sound="back" onClick={() => setFull(true)}>Other options</Btn>
+              <div className="host-chip"><b>{backend === 'supabase' ? 'ONLINE' : 'LOCAL'}</b> {backendLabel}</div>
+              <span />
+            </div>
+          </div>
+        </div>
+      </>
+    )
+  }
   return (
     <>
       <div className="tint" />
@@ -152,6 +182,7 @@ export function RoomLobby() {
                   <CopyBtn text={link} label="Copy link" />
                 </div>
               </div>
+              {snap.backend === 'local' && <div className="mp-warn">⚠ This site is not connected to online rooms (local test mode), so this link only works in <b>this browser</b>. Friends on other devices will see “no room”.</div>}
               <div className="invite-hint">Friends choose <b>Multiplayer → Join Room</b> and type this id{snap.backend === 'local' ? ' (local test mode: only tabs of this browser)' : ''}.</div>
 
               <h3 className="col-h"><Icon name="shop" /> Players ({snap.members.length}/{snap.capacity})</h3>
