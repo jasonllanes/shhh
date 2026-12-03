@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { bodyThumb } from '../game/thumbs.js'
-import { useStore } from '../game/store.js'
+import { useStore, bus } from '../game/store.js'
 import { Btn, Icon, Ribbon, Confetti, Round } from './kit.jsx'
 import { requestLock, input } from '../game/input.js'
 import { useStore as useS } from '../game/store.js'
@@ -107,7 +107,7 @@ export function Result() {
       {won && <Confetti />}
       <div className="result notebook">
         <div className="title-bar"><Ribbon color={won ? 'green' : 'red'}>{r.title}</Ribbon></div>
-        <div className="result-close"><Round color="pink" icon="close" title="Close — look at where everyone is" onClick={() => setOpen(false)} /></div>
+        <div className="result-close"><Round color="pink" icon="close" title="Close — look at where everyone is" onClick={() => { bus.sim?.endCine?.(); setOpen(false) }} /></div>
         <div className="face">
           <Icon name={hero} className="hero" />
           <div className="pop-text" style={{ fontSize: '1.5em' }}>{winnerText}</div>

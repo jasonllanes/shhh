@@ -42,7 +42,8 @@ export function MapChooser({ s, set, lock }) {
 function MapModal({ s, cards, onPick, onClose }) {
   // what is highlighted (its preview fills the background): first tap / hover highlights, "Select" confirms
   const cur = { map: s.map, variant: s.variant === 2 && !s.customId ? 2 : 1, cid: s.customId || null }
-  const [hi, setHi] = useState(cur)
+  const [hi, setHi] = useState(cur)                          // the selection (a click sets it; "Select" confirms it)
+  const [peek, setPeek] = useState(null)                       // hovering only previews the background: it never changes the selection on the way to the button
   const custom = cards.filter((c) => !MAP_FAMILIES.some((f) => f.id === c.cid))
   const patchOf = (h) => {
     if (h.cid && h.cid !== h.map) { const c = cards.find((x) => x.cid === h.cid); return { map: c.base, variant: 1, custom: c.custom, customId: c.cid } }
@@ -59,7 +60,7 @@ function MapModal({ s, cards, onPick, onClose }) {
   const confirm = () => { sfx.confirm(); onPick(patchOf(hi)); onClose() }
   return (
     <div className="mapmodal" onClick={onClose}>
-      <div className="mm-bg" style={{ backgroundImage: `url(${preview(hi.map, hi.variant)})` }} />
+      <div className="mm-bg" style={{ backgroundImage: `url(${preview((peek || hi).map, (peek || hi).variant)})` }} />
       <div className="mm-shade" />
       <div className="mm-panel" onClick={(e) => e.stopPropagation()}>
         <div className="mm-title">Choose Map</div>
@@ -72,7 +73,7 @@ function MapModal({ s, cards, onPick, onClose }) {
                   const h = { map: f.id, variant: v, cid: null }
                   return (
                     <button key={v} className={`mm-card ${sameHi(hi, h) ? 'hi' : ''} ${isCur(h) ? 'cur' : ''}`} style={{ backgroundImage: `url(${preview(f.id, v)})` }}
-                      onMouseEnter={() => setHi(h)} onClick={() => { sfx.pop(); setHi(h) }} onDoubleClick={() => { setHi(h); sfx.confirm(); onPick(patchOf(h)); onClose() }}>
+                      onMouseEnter={() => setPeek(h)} onMouseLeave={() => setPeek(null)} onClick={() => { sfx.pop(); setHi(h) }} onDoubleClick={() => { setHi(h); sfx.confirm(); onPick(patchOf(h)); onClose() }}>
                       <span className="mm-lab"><b>Version {v}</b><small>{f.versions[v - 1]}</small></span>
                       {isCur(h) && <i className="mm-cur">in use</i>}
                     </button>
