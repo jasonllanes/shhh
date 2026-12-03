@@ -486,6 +486,25 @@ export class Sim {
       if (!a.path.length) { a.speed = 0; return true }
       return false
     }
+    // villagers are polite: if somebody is right in front (and has the right of way, or is standing still), wait a moment instead of shoving
+    // through - which is what clogs doorways and narrow lanes. The lower id keeps walking when two walk head-on; nobody waits for ever.
+    if (a.kind === 'npc' && !a.noClip) {
+      const ux = dx / d, uz = dz / d
+      let blocker = null
+      for (const o of this.agents) {
+        if (o === a || o.hidden || !o.alive || o === a.partner) continue
+        const ox = o.x - a.x, oz = o.z - a.z, od = Math.hypot(ox, oz)
+        if (od > 1.2 || od < 0.01 || (ox * ux + oz * uz) / od < 0.72) continue
+        if (o.speed > 0.35 && o.id > a.id && o.kind === 'npc') continue                  // they will make way for me
+        blocker = o; break
+      }
+      if (blocker) {
+        a.yieldT = (a.yieldT || 0) + dt
+        if (a.yieldT < 2.2) { a.speed += (0 - a.speed) * Math.min(1, dt * 10); return false }
+        if (a.yieldT > 2.2) a.yieldT = -2                                                  // waited long enough: carry on (and do not wait again for a bit)
+      } else if (a.yieldT > 0) a.yieldT = 0
+      else if (a.yieldT < 0) a.yieldT = Math.min(0, a.yieldT + dt)
+    }
     const step = Math.min(d, speed * dt)
     const px = a.x, pz = a.z
     a.x += (dx / d) * step; a.z += (dz / d) * step
@@ -580,7 +599,7 @@ export class Sim {
         if (a.taskPt) this.endNpcTask(a)
         if (this.npcLeaveStart(a)) break
         if (this.npcTaskStart(a)) break
-        if (a.kind === 'npc' && Math.random() < 0.14 && this.tryPair(a)) break; this.pickPost(a); break
+        if (a.kind === 'npc' && Math.random() < 0.2 && this.tryPair(a)) break; this.pickPost(a); break
       case 'exitgo': {
         const g = a.gate
         if (!g) { a.st = 'choose'; break }
@@ -596,9 +615,7 @@ export class Sim {
       case 'taskgo': {                                    // walking to a random spot to go through the same motion a thief makes (never at a treasure)
         const pt = a.taskPt
         if (!pt) { a.st = 'choose'; break }
-        if (a.runT > 0) a.runT -= dt
-        a.sprinting = a.runT > 0
-        const arrived = this.follow(a, dt, a.runT > 0 ? NPC_RUN : a.walkSpeed)
+        const arrived = this.follow(a, dt, a.walkSpeed)
         if (a.aborted) { a.aborted = false; a.st = 'choose'; break }
         if (arrived || Math.hypot(pt.x - a.x, pt.z - a.z) < 0.9) { a.speed = 0; a.st = 'taskdo'; a.t = rand(3, 5.5) }
         break
@@ -615,11 +632,7 @@ export class Sim {
       }
       case 'wait': a.t -= dt; a.speed = 0; if (a.t <= 0) a.st = 'choose'; break
       case 'go': {
-        // villagers break into a run now and then, for no reason at all
-        if (a.runT > 0) a.runT -= dt
-        else if (Math.random() < dt * 0.035) a.runT = rand(3, 8)
-        a.sprinting = a.runT > 0
-        if (this.follow(a, dt, a.runT > 0 ? NPC_RUN : a.walkSpeed)) { a.runT = 0; a.sprinting = false; this.arrive(a) }
+        if (this.follow(a, dt, a.walkSpeed)) this.arrive(a)                  // (villagers walk: no random sprinting)
         break
       }
       case 'work':
@@ -647,7 +660,7 @@ export class Sim {
       }
       case 'meet': {
         const b = a.partner
-        if (!b || !b.alive || b.hidden || !['meetgo', 'meet'].includes(b.st) || b.partner !== a) { this.endMeet(a); break }
+        if (!b || !b.alive || b.hidden || !['meetgo', 'meet', 'pairgo'].includes(b.st) || b.partner !== a) { this.endMeet(a); break }
         a.speed = 0
         a.yaw = turnToward(a.yaw, Math.atan2(b.x - a.x, b.z - a.z), 6 * dt)
         if (b.st === 'meet') {
@@ -655,7 +668,22 @@ export class Sim {
           if (a.id < b.id) { a.talkSwap -= dt; if (a.talkSwap <= 0) { a.talkSwap = rand(2.2, 4); a.talking = !a.talking; b.talking = !a.talking } }
           a.workAnim = a.talking ? 'Talk' : 'Idle2'
           a.actor.target.head = a.talking ? 0 : 0.35
-          if (a.t <= 0) this.endMeet(a)
+          if (a.t <= 0) {
+            if (a.id < b.id) { if (!a.pairDone && Math.random() < 0.55 && this.startPairWalk(a, b)) break; this.endMeet(a) }        // (the lower id decides: walk off together, or part)
+            else if (a.t < -0.6) this.endMeet(a)
+          }
+        }
+        break
+      }
+      case 'pairgo': {                                    // walking somewhere together, side by side
+        const b = a.partner
+        if (!b || !b.alive || b.hidden || !['pairgo', 'meet'].includes(b.st) || b.partner !== a) { this.endMeet(a); break }
+        const gap = dist(a, b), leader = a.id < b.id
+        const sp = leader ? (gap > 3 ? 0 : a.walkSpeed * 0.85) : (gap > 2 ? a.walkSpeed * 1.15 : a.walkSpeed * 0.85)     // the leader waits for the other to catch up
+        if (sp === 0) { a.speed += (0 - a.speed) * Math.min(1, dt * 10); a.yaw = turnToward(a.yaw, Math.atan2(b.x - a.x, b.z - a.z), 5 * dt); break }
+        if (this.follow(a, dt, sp)) {
+          if (a.aborted) { a.aborted = false; this.endMeet(a); break }
+          a.st = 'meet'; a.speed = 0; a.t = a.meetT; a.pairDone = true; a.workAnim = a.talking ? 'Talk' : 'Idle2'          // arrived: talk again, then part
         }
         break
       }
@@ -756,7 +784,6 @@ export class Sim {
     a.taskPt = pt
     this.setPath(a, pt.x, pt.z, false, 0.5)
     a.st = 'taskgo'; a.taskCd = this.time + rand(20, 45)
-    if (Math.random() < 0.25) a.runT = rand(3, 7)
     return true
   }
   endNpcTask(a) { a.taskPt = null; a.stealing = false; a.actor.target.steal = 0; a.runT = 0; a.sprinting = false }
@@ -1118,7 +1145,7 @@ export class Sim {
     for (const o of this.agents) {
       if (o === p || o.kind === 'police' || !o.alive || o.hidden || o.human || o.caught || o.remote) continue
       if (o.kind === 'thief' && o.tb && (o.tb.mode === 'steal')) continue
-      if (dist(o, p) < 16 && ['go', 'work', 'choose', 'wait', 'meetgo', 'meet'].includes(o.st)) {
+      if (dist(o, p) < 16 && ['go', 'work', 'choose', 'wait', 'meetgo', 'meet', 'pairgo'].includes(o.st)) {
         this.clearPose(o); this.releasePost(o)
         o.st = 'freeze'; o.t = rand(1.6, 3); o.speed = 0; o.path = []
         o.yaw = Math.atan2(p.x - o.x, p.z - o.z)
@@ -2766,8 +2793,32 @@ export class Sim {
     return true
   }
 
+  // two villagers who have just met walk off to somewhere together (side by side), talk again there, and then go their separate ways
+  startPairWalk(a, b) {
+    const c = world.cfg.center
+    let dest = null
+    for (let i = 0; i < 14 && !dest; i++) {
+      const p = pick(world.posts)
+      const d = dist(a, p)
+      if (d > 10 && d < 38 && isFree(p.x, p.z)) dest = p
+    }
+    if (!dest) return false
+    const dx = dest.x - a.x, dz = dest.z - a.z, dl = Math.hypot(dx, dz) || 1
+    const nx = -dz / dl, nz = dx / dl
+    const t = rand(7, 12)
+    for (const [x, s, talking] of [[a, 1, true], [b, -1, false]]) {
+      const px = dest.x + nx * 0.75 * s, pz = dest.z + nz * 0.75 * s
+      const q = isFree(px, pz) ? { x: px, z: pz } : nearestFreePoint(px, pz)
+      this.clearPose(x)
+      this.setPath(x, q.x, q.z, false, 0.4)
+      x.st = 'pairgo'; x.meetT = t; x.talking = talking; x.talkSwap = rand(2, 3.5); x.pairDone = true; x.aborted = false; x.path.length || (x.path = [{ x: q.x, z: q.z }])
+    }
+    return true
+  }
+
   endMeet(a) {
     this.clearPose(a)
+    a.pairDone = false
     a.partner = null; a.talking = false
     a.st = 'choose'; a.t = 0
   }
