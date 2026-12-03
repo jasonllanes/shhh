@@ -299,10 +299,16 @@ export function Hud() {
                 <div><div className="nm">Tap to scope</div><div className="ds">{touch ? 'Off: hold the Aim button to aim' : 'Off: hold right-click to aim'}</div></div>
                 <Toggle value={aimMode !== 'hold'} onChange={(v) => { setSettings({ aimMode: v ? 'tap' : 'hold' }); if (bus.sim) { bus.sim.aimMode = v ? 'tap' : 'hold'; bus.sim.scoped = false } }} />
               </div>
+              {canFullscreen() && (
+                <div className="setting" style={{ marginTop: '0.5em' }}>
+                  <Icon name="shop" className="ic" />
+                  <div><div className="nm">Fullscreen</div><div className="ds">{fullscreen ? 'On: the game fills the screen' : 'Off: the game runs in the browser window'}</div></div>
+                  <Toggle value={fullscreen} onChange={() => toggleFullscreen()} />
+                </div>
+              )}
             </div>
             <Btn color="green" size="big" onClick={() => { setPaused(false); requestLock() }}>Resume</Btn>
             <div className="menu-row">
-              {canFullscreen() && <Btn color="purple" size="small" onClick={toggleFullscreen}>{fullscreen ? 'Exit fullscreen' : 'Fullscreen'}</Btn>}
               <Btn color="blue" size="small" onClick={() => setShowControls(true)}>Controls</Btn>
               <Btn color="yellow" size="small" onClick={() => { const s = bus.sim; openFeedback({ shot: bus.capture?.(), context: { map: s?.settings.map, role: s?.human?.kind, view: s?.view, online } }) }}>Feedback</Btn>
               <Btn color="cream" size="small" sound="back" onClick={() => { setPaused(false); if (online) leaveRoom('title'); else go('title') }}>{online ? 'Leave room' : 'Quit to menu'}</Btn>

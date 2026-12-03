@@ -101,7 +101,7 @@ export default function App() {
       <div className="rotate-note"><div className="paper tan">📱 Turn your phone sideways to play</div></div>
       {screen !== 'loading' && (
         <div className={`corner ${screen === 'playing' || screen === 'result' ? 'ingame' : ''}`}>
-          <Round color="cream" icon={muted ? 'xRounded' : 'energy'} title={muted ? 'Unmute' : 'Mute'} onClick={() => { unlockAudio(); startMusic(); setMuted(!muted); st.setMuted(!muted) }} />
+          <Round color={muted ? 'pink' : 'cream'} sym={muted ? '🔇' : '🔊'} title={muted ? 'Unmute' : 'Mute'} onClick={() => { unlockAudio(); startMusic(); setMuted(!muted); st.setMuted(!muted) }} />
         </div>
       )}
     </>
