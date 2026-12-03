@@ -320,7 +320,7 @@ export class Sim {
     this.hideGroup = new THREE.Group(); this.root.add(this.hideGroup)
     for (const h of world.hides || []) {
       const y = groundHeight(h.x, h.z)
-      const g = buildHide(h.kind)
+      const g = h.scenery ? null : buildHide(h.kind)                       // (a map's own keg / crate is already there: it needs no model of its own)
       if (g) { g.position.set(h.x, y, h.z); g.rotation.y = h.yaw; this.hideGroup.add(g) }
       const ring = mesh(new THREE.TorusGeometry(0.95, 0.06, 6, 28), '#7be07b', { rx: Math.PI / 2, mat: { emissive: '#3ddc6a', emissiveIntensity: 1.2, transparent: true, opacity: 0.85 }, cast: false, receive: false })
       ring.position.set(h.x, y + 0.06, h.z); ring.visible = false; this.hideGroup.add(ring)
@@ -344,7 +344,8 @@ export class Sim {
     if (!s) return
     a.hideIn = null; a.hidden = false
     if (s.group) s.group.visible = true
-    a.x = s.x + Math.sin(s.yaw) * 1.2; a.z = s.z + Math.cos(s.yaw) * 1.2; a.yaw = s.yaw; a.speed = 0
+    const od = s.exitD || 1.2
+    a.x = s.x + Math.sin(s.yaw) * od; a.z = s.z + Math.cos(s.yaw) * od; a.yaw = s.yaw; a.speed = 0
     this.cam.yaw = s.yaw
     sfx.door()
     if (msg) this.toast(msg, 'good', 'tickV2')
@@ -379,7 +380,7 @@ export class Sim {
     const show = this.mode === 'sanity' && this.ghostT > 0 && this.human?.kind === 'police' && !this.human?.hideIn && this.status === 'playing'
     for (const s of this.hides) {
       s.ring.visible = show && !this.hideTaken(s, this.human)
-      if (s.ring.visible) s.ring.scale.setScalar(1 + Math.sin(this.time * 5 + s.id) * 0.08)
+      if (s.ring.visible) s.ring.scale.setScalar((s.scenery ? 1.45 : 1) * (1 + Math.sin(this.time * 5 + s.id) * 0.08))
     }
   }
 

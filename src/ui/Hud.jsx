@@ -122,7 +122,7 @@ export function Hud() {
         {hud.stamina < 99 && hud.mode !== 'sanity' && hud.status === 'playing' && <div className={`stamina ${hud.tired ? 'tired' : ''}`}><span>{hud.tired ? 'Out of breath' : 'Stamina'}</span><Bar value={hud.stamina / 100} color={hud.tired ? 'red' : 'green'} style={{ width: '8em' }} /></div>}
         {hud.bag?.length > 0 && hud.mode !== 'sanity' && <div className="bag" title="What you have stolen">{hud.bag.map((b, i) => <span key={i} className="bag-i"><Icon name={lootIcons[b.kind] || 'coin'} />{b.value > 0 && <small>+{b.value}</small>}</span>)}</div>}
         {hud.inspect && <div className="inspect-hint">{hud.inspect.cd > 0 ? `Investigate ready in ${Math.ceil(hud.inspect.cd)}s` : touch ? 'Tap Investigate while looking at someone' : `Press ${keyOf('inspect')} to investigate who you are looking at`}</div>}
-        {hud.mode === 'sanity' && <div className={`sanity ${hud.ghostT > 0 ? 'ghost' : ''}`}><b>{hud.ghostT > 0 ? `GHOST TIME ${Math.ceil(hud.ghostT)}s` : 'Citizen’s sanity'}</b><Bar value={hud.ghostT > 0 ? hud.ghostT / 20 : hud.sanity / 100} color={hud.ghostT > 0 ? 'pink' : 'cyan'} style={{ width: '12em' }} /></div>}
+        {hud.mode === 'sanity' && !(hud.ghostT > 0) && <div className="sanity"><b>{hud.ghostT > 0 ? `GHOST TIME ${Math.ceil(hud.ghostT)}s` : 'Citizen’s sanity'}</b><Bar value={hud.ghostT > 0 ? hud.ghostT / 20 : hud.sanity / 100} color={hud.ghostT > 0 ? 'pink' : 'cyan'} style={{ width: '12em' }} /></div>}
         {hud.mode === 'sanity' && hud.ghostT > 0 && <div className="ghost-tint" />}
         {thunder > 0 && hud.mode === 'sanity' && <div key={thunder} className="thunder" />}
         {hud.hiding && <div className={`peep ${hud.hiding}`}><span className="peep-hint pop-text">Hiding in the {hud.hiding} — look around a little. The ghosts cannot see you.</span></div>}
@@ -134,7 +134,6 @@ export function Hud() {
           </div>
         )}
         {hud.ghostView && <div className="ghost-hint pop-text">👻 Ghost · {hud.ghostView === 'free' ? 'free camera' : hud.ghostView === 'police' ? 'police view' : 'player view'} {touch ? '— use the buttons to change view, watch the next player and fly up or down' : <>— <kbd>{keyOf('ghost')}</kbd> change view · <kbd>{keyOf('next')}</kbd> next · <kbd>{keyOf('up')}</kbd>/<kbd>{keyOf('sit')}</kbd> up/down</>}</div>}
-        {hud.mode === 'killer' && <div className="hp"><Icon name="warningCircle" style={{ height: '1.4em' }} /><Bar value={hud.hp / 100} color="red" style={{ width: '9em' }} /></div>}
         {hud.hurt && <div className="hurt-tint" />}
         {hud.hurtK > 0 && <div className="hurt-edges" style={{ '--k': hud.hurtK, '--top': hud.hurtDir == null ? 0.5 : Math.max(0, Math.cos(hud.hurtDir)), '--right': hud.hurtDir == null ? 0.5 : Math.max(0, Math.sin(hud.hurtDir)), '--bottom': hud.hurtDir == null ? 0.5 : Math.max(0, -Math.cos(hud.hurtDir)), '--left': hud.hurtDir == null ? 0.5 : Math.max(0, -Math.sin(hud.hurtDir)) }}><i className="e top" /><i className="e right" /><i className="e bottom" /><i className="e left" /></div>}
         {hud.role === 'police' && hud.mode === 'sanity' && hud.hp < 100 && <div className="hp low-hp"><Icon name="warningCircle" style={{ height: '1.4em' }} /><Bar value={hud.hp / 100} color="red" style={{ width: '9em' }} /></div>}
@@ -155,13 +154,6 @@ export function Hud() {
             <div className="heat">
               <Icon name="warningCircle" style={{ height: '1.6em' }} />
               <Bar value={hud.heat} color={hud.heat > 0.7 ? 'red' : 'yellow'} style={{ width: '9em' }} />
-            </div>
-          )}
-          {hud.chancesLeft != null && <div className="chances" title="Wrong shots on villagers before you are out">{Array.from({ length: hud.chancesTotal }, (_, i) => <span key={i} className={i < hud.chancesLeft ? 'on' : ''}>♥</span>)}<small>chances</small></div>}
-          {hud.skills && (
-            <div className="skills">
-              {hud.skills.flashOn && <div className={`skill ${hud.skills.flash ? '' : 'out'}`}><kbd>{keyOf('flash')}</kbd><span>💥 Flashbang</span><b>×{hud.skills.flash}</b></div>}
-              <div className={`skill ${hud.skills.swap ? '' : 'out'}`}><kbd>{keyOf('swap')}</kbd><span>🎭 Switch look</span><b>×{hud.skills.swap}</b></div>
             </div>
           )}
           <button className="view-btn" onClick={() => bus.sim?.toggleView()} title="Switch camera">
@@ -190,6 +182,18 @@ export function Hud() {
             ))}
             {thief && <div className="task-foot">{hud.mode === 'sanity' ? 'Spoil finished tasks so the citizen must redo them!' : 'Never steal where an officer can see you!'}</div>}
           </div>}
+        </div>
+
+        <div className="bottom-hud">
+          {hud.mode === 'sanity' && hud.ghostT > 0 && <div className="ghost-bar"><b>GHOST TIME {Math.ceil(hud.ghostT)}s</b><Bar value={hud.ghostT / 20} color="pink" style={{ width: '16em' }} /></div>}
+          {hud.mode === 'killer' && <div className="hp-bar"><Icon name="warningCircle" style={{ height: '1.4em' }} /><b>HP</b><Bar value={hud.hp / 100} color="red" style={{ width: '14em' }} /></div>}
+          {hud.chancesLeft != null && <div className="chances" title="Wrong shots on villagers before you are out">{Array.from({ length: hud.chancesTotal }, (_, i) => <span key={i} className={i < hud.chancesLeft ? 'on' : ''}>♥</span>)}<small>chances</small></div>}
+          {hud.skills && (
+            <div className="skillbar">
+              {hud.skills.flashOn && <button className={`skillbtn ${hud.skills.flash ? '' : 'out'}`} title="Flashbang: blinds your enemies for a few seconds" onClick={() => bus.sim?.useFlash(bus.sim.human)}><span className="ic">💥</span><span className="nm">Flashbang</span><kbd>{keyOf('flash')}</kbd><b>×{hud.skills.flash}</b></button>}
+              <button className={`skillbtn ${hud.skills.swap ? '' : 'out'}`} title="Switch look: become another villager" onClick={() => bus.sim?.useSwap(bus.sim.human)}><span className="ic">🎭</span><span className="nm">Switch look</span><kbd>{keyOf('swap')}</kbd><b>×{hud.skills.swap}</b></button>
+            </div>
+          )}
         </div>
 
         <div className="hud-right">

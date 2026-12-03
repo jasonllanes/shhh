@@ -865,3 +865,18 @@ body.touch .sodbar { top: 3em; font-size: 0.8em; }
 .chances { display: flex; align-items: center; gap: 0.15em; margin-top: 0.3em; padding: 0.1em 0.6em; width: fit-content; border-radius: 1em; background: rgba(255, 246, 224, 0.92); border: 0.12em solid var(--cocoa-2); font-weight: 800; }
 .chances span { color: #cdbfb0; font-size: 1.1em; } .chances span.on { color: #ff4d6d; }
 .chances small { margin-left: 0.4em; font-size: 0.75em; color: var(--cocoa); }
+
+/* the bottom row: HP / ghost-time bar, chances, and the skills as two floating buttons (like an inventory) */
+.bottom-hud { position: absolute; left: 50%; bottom: 1.1em; transform: translateX(-50%); z-index: 6; display: flex; flex-direction: column; align-items: center; gap: 0.5em; pointer-events: none; }
+.bottom-hud .chances { margin: 0; }
+.ghost-bar, .hp-bar { display: flex; align-items: center; gap: 0.5em; padding: 0.2em 0.9em; border-radius: 1em; background: rgba(40, 20, 55, 0.78); color: #fff; font-weight: 800; font-size: 0.9em; }
+.ghost-bar { animation: pulse 0.7s ease-in-out infinite; }
+.skillbar { display: flex; gap: 0.7em; pointer-events: auto; }
+.skillbtn { position: relative; display: grid; justify-items: center; align-content: center; gap: 0.05em; width: 5.2em; height: 5.2em; border-radius: 1.2em; border: 0.18em solid var(--ink); background: var(--cream); box-shadow: 0 0.25em 0 var(--ink); color: var(--cocoa); font: inherit; font-weight: 800; cursor: pointer; }
+.skillbtn:hover:not(.out) { background: #fff6bf; transform: translateY(-0.1em); }
+.skillbtn .ic { font-size: 1.9em; line-height: 1; }
+.skillbtn .nm { font-size: 0.62em; line-height: 1; }
+.skillbtn kbd { position: absolute; left: 0.35em; top: 0.3em; font: inherit; font-size: 0.7em; border: 0.1em solid var(--cocoa-2); border-radius: 0.4em; padding: 0 0.35em; background: #fff; }
+.skillbtn b { position: absolute; right: 0.3em; top: 0.2em; font-size: 0.85em; color: var(--berry); }
+.skillbtn.out { opacity: 0.45; cursor: default; }
+body.touch .skillbar { display: none; }

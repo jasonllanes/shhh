@@ -240,6 +240,28 @@ function placeHides(seed) {
   const dirs = Array.from({ length: 8 }, (_, k) => [Math.sin(k * Math.PI / 4), Math.cos(k * Math.PI / 4)])
   const openAround = (x, z) => dirs.every(([dx, dz]) => isFree(x + dx * 1.0, z + dz * 1.0) || segmentBlocked(x, z, x + dx * 1.0, z + dz * 1.0))      // not in a doorway or a pinch
   const kinds = office ? ['locker'] : ['keg', 'crate']
+  // 1) the map's own kegs, barrels and crates: those are the hiding spots (nothing new is placed, they already stand there)
+  const NATURAL = { keg: 'keg', barrel_large: 'keg', barrel_large_decorated: 'keg', crates_stacked: 'crate', box_large: 'crate', 'dun/barrel_large': 'keg' }
+  const pcs = world.dungeon?.pieces || world.pieces || []
+  const found = pcs.map((q) => ({ q, kind: NATURAL[q.n || q.k] })).filter((o) => o.kind && (o.q.s ?? 1) >= 0.7)
+  for (let i = found.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [found[i], found[j]] = [found[j], found[i]] }
+  for (const { q, kind } of found) {
+    if (world.hides.length >= want) break
+    const x = q.x, z = q.z
+    if (world.hides.some((h) => Math.hypot(h.x - x, h.z - z) < 6)) continue
+    if (world.lootSpots.some((l) => Math.hypot(l.x - x, l.z - z) < 2.5)) continue
+    if (world.doors.some((dr) => Math.hypot(dr.x - x, dr.z - z) < 3.5)) continue
+    let best = -1, bl = -1
+    dirs.forEach(([dx, dz], k) => {                                       // the side with the most room in front of it
+      const fx = x + dx * 1.45, fz = z + dz * 1.45
+      if (!isFree(fx, fz) || !isReachable(fx, fz)) return
+      const bd = rayBlockDistance(fx, fz, dx, dz, 4)
+      if (bd > bl) { bl = bd; best = k }
+    })
+    if (best < 0 || bl < 1.5) continue
+    world.hides.push({ id: world.hides.length, kind, x, z, yaw: Math.atan2(dirs[best][0], dirs[best][1]), scenery: true, exitD: 1.5 })
+  }
+  // 2) not enough of those on this map: add a few of our own
   for (const p of posts) {
     if (world.hides.length >= want) break
     for (let t = 0; t < 10; t++) {
