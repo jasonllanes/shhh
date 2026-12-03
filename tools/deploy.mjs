@@ -19,8 +19,7 @@ if (!fs.existsSync(path.join(dist, 'index.html'))) { console.error('dist/ is mis
 const assetsDir = path.join(dist, 'assets')
 const hasSupabase = fs.readdirSync(assetsDir).filter((f) => f.endsWith('.js')).some((f) => /[a-z0-9]+\.supabase\.co/.test(fs.readFileSync(path.join(assetsDir, f), 'utf8')))
 if (!hasSupabase && !process.argv.includes('--allow-local')) {
-  console.error('This build has no Supabase settings (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY missing from .env), so online rooms would only work inside one browser.
-Put .env next to package.json and run `npm run deploy` again (or pass --allow-local to publish anyway).')
+  console.error('This build has no Supabase settings (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY missing from .env), so online rooms would only work inside one browser.\nPut .env next to package.json and run `npm run deploy` again (or pass --allow-local to publish anyway).')
   process.exit(1)
 }
 
