@@ -3,6 +3,7 @@
 import * as THREE from 'three'
 import { lib } from './props.js'
 import { Actor } from './actors.js'
+import { DeerActor } from './deer.js'
 
 let R = null, scene = null, cam = null
 function init() {
@@ -31,7 +32,7 @@ function drawObject(key) {
 }
 
 function drawFace(slug) {
-  const actor = new Actor(slug, { scale: 1 })
+  const actor = slug === 'deer' ? new DeerActor({ scale: 1.15 }) : new Actor(slug, { scale: 1 })
   scene.add(actor.root)
   const box = new THREE.Box3().setFromObject(actor.root), h = box.max.y - box.min.y
   const y = box.max.y - h * 0.075
@@ -45,8 +46,8 @@ function drawFace(slug) {
 function drawBody(slug) {
   const W = 150, H = 230
   R.setSize(W, H); cam.aspect = W / H; cam.updateProjectionMatrix()
-  const actor = new Actor(slug, { scale: 1 })
-  actor.mixer.update(0.7)                                           // (a few frames into the idle clip, so it is not in the bind pose)
+  const actor = slug === 'deer' ? new DeerActor({ scale: 1.15 }) : new Actor(slug, { scale: 1 })
+  if (actor.mixer) actor.mixer.update(0.7); else actor.update(0.7, 0.7)                                           // (a few frames into the idle clip, so it is not in the bind pose)
   actor.root.rotation.y = 0.35
   scene.add(actor.root)
   const box = new THREE.Box3().setFromObject(actor.root), h = box.max.y - box.min.y, mid = box.min.y + h * 0.5

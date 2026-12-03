@@ -19,8 +19,8 @@ function groupsOf(r) {
   if (r.mode === 'killer') return [{ title: 'The players', icon: 'adventure', list: ro }]
   const sanity = r.mode === 'sanity'
   return [
-    { title: sanity ? 'The ghosts' : 'The thieves', icon: 'key', list: ro.filter((p) => p.kind === 'thief') },
-    { title: sanity ? 'The citizen' : 'The guards', icon: 'armor', list: ro.filter((p) => p.kind === 'police') },
+    { title: sanity ? 'The ghosts' : r.rules === 'hunt' ? 'The deer' : 'The thieves', icon: 'key', list: ro.filter((p) => p.kind === 'thief') },
+    { title: sanity ? 'The citizen' : r.rules === 'hunt' ? 'The hunter' : 'The guards', icon: 'armor', list: ro.filter((p) => p.kind === 'police') },
   ].filter((g) => g.list.length)
 }
 // the final ranking: by score (best first); in Steal or Die the survivor first, then the others by how late they were eliminated
@@ -90,7 +90,7 @@ export function Result() {
   if (cast && r.roster?.length) return <CastModal r={r} onClose={() => setCast(false)} />
   const won = r.youWon
   const hero = won ? (r.role === 'thief' ? 'chestRuby' : 'armor') : 'warningCircle'
-  const winnerText = r.mode === 'killer' ? (r.winnerName ? `${r.winnerName === 'You' ? 'You' : r.winnerName} won!` : 'Nobody won') : r.winner === 'thieves' ? (r.mode === 'sanity' ? 'The ghosts win!' : 'The thieves win!') : (r.mode === 'sanity' ? 'The citizen wins!' : r.rules === 'tagwar' || r.rules === 'infection' ? 'The guards win!' : 'The guards win!')
+  const winnerText = r.mode === 'killer' ? (r.winnerName ? `${r.winnerName === 'You' ? 'You' : r.winnerName} won!` : 'Nobody won') : r.rules === 'hunt' ? (r.winner === 'thieves' ? 'The herd wins!' : 'The hunter wins!') : r.winner === 'thieves' ? (r.mode === 'sanity' ? 'The ghosts win!' : 'The thieves win!') : (r.mode === 'sanity' ? 'The citizen wins!' : r.rules === 'tagwar' || r.rules === 'infection' ? 'The guards win!' : 'The guards win!')
   if (!open) {
     return (
       <div className="result-reopen">
@@ -113,7 +113,7 @@ export function Result() {
           <div className="pop-text" style={{ fontSize: '1.5em' }}>{winnerText}</div>
           <div className="reason">{r.reason}</div>
           {r.thieves?.length > 0 && (
-            <div className="thief-list"><span>{r.thieves.length === 1 ? 'The thief was' : 'The thieves were'}</span>{r.thieves.map((t, i) => <b key={i} className={t.caught ? 'caught' : ''}>{t.name}{t.caught ? ' · caught' : ' · got away'}</b>)}</div>
+            <div className="thief-list"><span>{r.rules === 'hunt' ? (r.thieves.length === 1 ? 'The deer player was' : 'The deer players were') : r.thieves.length === 1 ? 'The thief was' : 'The thieves were'}</span>{r.thieves.map((t, i) => <b key={i} className={t.caught ? 'caught' : ''}>{t.name}{t.caught ? ' · caught' : ' · got away'}</b>)}</div>
           )}
           <div className="stats">
             <div className="paper stat"><b>{r.stolen}/{r.target}</b><span>treasures taken</span></div>

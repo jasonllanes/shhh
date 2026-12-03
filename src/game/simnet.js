@@ -212,7 +212,7 @@ export const netMethods = {
     if (m.k === 'steal') {
       const l = this.loot[m.l]
       if (l && (a.kind === 'thief' || this.mode === 'sanity')) this.completeSteal(a, l)       // (Sanity Mode: the citizen finishes tasks)
-    } else if (m.k === 'inspect' && this.rules === 'infection' && a.kind === 'police') {
+    } else if (m.k === 'inspect' && this.canInvestigate() && a.kind === 'police') {
       const x = this.agents.find((q) => q.id === m.tgt)
       if (x && !x.hidden && x.alive && x.kind !== 'police' && Math.hypot(x.x - a.x, x.z - a.z) < 16) this.net.send(from, { t: 'insp', id: x.id, res: RULES.investigateResult(this, x) })
     } else if (m.k === 'claw' && this.isMonster(a)) {
@@ -221,6 +221,7 @@ export const netMethods = {
       const t = this.seats[m.tgt - 1]
       if (t && Math.hypot(t.x - a.x, t.z - a.z) < 3.6) this.damage(t, 34, a)
     } else if (m.k === 'shot' && this.canKill(a)) {
+      if (this.hunt) { if ((a.ammo ?? 0) <= 0) return; this.spendAmmo(a) }
       if (m.tgt) { const t = this.seats[m.tgt - 1]; if (t && this.shootable(a, t)) { const k = this.wantsCine(a, t); if (k) this.beginCine(a, t, k); else this.hitSeat(t, a) } }
       else if (m.npc) { const n = this.agents.find((x) => x.id === m.nid && x.kind === 'npc'); const k = n && this.wantsCine(a, n); if (k) this.beginCine(a, n, k); else this.wrongShot(a) }
     }

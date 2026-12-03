@@ -20,7 +20,7 @@ export const mapLabel = (s, cards) => {
 }
 
 // the map as it stands now (a preview picture with its name and version) and, for the host, the button that opens the picker
-export function MapChooser({ s, set, lock }) {
+export function MapChooser({ s, set, lock, only }) {
   const maps = useWorkshop((st) => st.maps)
   const cards = mapCards(maps)
   const [open, setOpen] = useState(false)
@@ -34,16 +34,17 @@ export function MapChooser({ s, set, lock }) {
         </div>
         {!lock && <Btn color="yellow" size="small" icon="shop" sound="confirm" onClick={() => setOpen(true)}>Choose Map</Btn>}
       </div>
-      {open && createPortal(<MapModal s={s} cards={cards} onPick={(patch) => { set(patch) }} onClose={() => setOpen(false)} />, document.body)}       {/* (in the body: the lobby's pop-in animation would otherwise confine a fixed layer to itself) */}
+      {open && createPortal(<MapModal only={only} s={s} cards={cards} onPick={(patch) => { set(patch) }} onClose={() => setOpen(false)} />, document.body)}       {/* (in the body: the lobby's pop-in animation would otherwise confine a fixed layer to itself) */}
     </>
   )
 }
 
-function MapModal({ s, cards, onPick, onClose }) {
+function MapModal({ s, cards, onPick, onClose, only }) {
   // what is highlighted (its preview fills the background): first tap / hover highlights, "Select" confirms
   const cur = { map: s.map, variant: s.variant === 2 && !s.customId ? 2 : 1, cid: s.customId || null }
   const [hi, setHi] = useState(cur)
-  const custom = cards.filter((c) => !MAP_FAMILIES.some((f) => f.id === c.cid))
+  const custom = only ? [] : cards.filter((c) => !MAP_FAMILIES.some((f) => f.id === c.cid))
+  const families = MAP_FAMILIES.filter((f) => !only || f.id === only)
   const patchOf = (h) => {
     if (h.cid && h.cid !== h.map) { const c = cards.find((x) => x.cid === h.cid); return { map: c.base, variant: 1, custom: c.custom, customId: c.cid } }
     if (h.variant === 2) return { map: h.map, variant: 2, custom: null, customId: null }
@@ -64,7 +65,7 @@ function MapModal({ s, cards, onPick, onClose }) {
       <div className="mm-panel" onClick={(e) => e.stopPropagation()}>
         <div className="mm-title">Choose Map</div>
         <div className="mm-rows">
-          {MAP_FAMILIES.map((f) => (
+          {families.map((f) => (
             <div key={f.id} className="mm-row">
               <div className="mm-fam"><Icon name={f.icon} /> {f.name}</div>
               <div className="mm-cards">

@@ -41,6 +41,10 @@ export function onSteal(sim, a, l) {
 // ---- per frame ------------------------------------------------------------------------------------------------------------------
 export function rulesTick(sim, dt) {
   if (sim.demo || sim.status !== 'playing') return
+  if (sim.hunt && (!sim.net || sim.isAuth)) {                            // Herd Hunt: with no arrows left (and none in the air) the hunters are done
+    const hunters = sim.livePolice()
+    if (hunters.length && hunters.every((h) => (h.ammo ?? 0) <= 0)) { sim.noAmmoT = (sim.noAmmoT || 0) + dt; if (sim.noAmmoT > 4 && sim.freeThieves().length) sim.finish('thieves', 'The hunter ran out of arrows!') } else sim.noAmmoT = 0
+  }
   if (sim.rules === 'sod') {
     sim.elimT -= dt
     if (sim.net && !sim.isAuth) return                                   // guests only show the countdown; the host rules
@@ -71,6 +75,10 @@ function sodEliminate(sim) {
 // returns true when the ruleset has decided the round
 export function rulesCheckEnd(sim) {
   const nm = (a) => (a.human ? 'You' : a.name)
+  if (sim.hunt) {
+    if (sim.freeThieves().length === 0) { sim.finish('police', 'Every deer player was found!'); return true }
+    return true
+  }
   if (sim.rules === 'sod') {
     const live = sim.freeThieves()
     if (live.length <= 1) { sim.finish('thieves', live[0] ? `${nm(live[0])} ${nm(live[0]) === 'You' ? 'are' : 'is'} the last survivor!` : 'Nobody is left.', null, live[0]?.id ?? null); return true }
@@ -84,6 +92,7 @@ export function rulesCheckEnd(sim) {
   return false
 }
 export function rulesTimeUp(sim) {
+  if (sim.hunt) { sim.finish('thieves', sim.freeThieves().length > 1 ? 'The herd survived until sunset!' : 'A lone deer survived until sunset!'); return true }
   if (sim.rules === 'sod') {
     const best = sim.freeThieves().sort((p, q) => (q.score || 0) - (p.score || 0))[0]
     sim.finish('thieves', best ? `Time's up! ${best.human ? 'You' : best.name} had the highest score.` : "Time's up!", null, best?.id ?? null); return true

@@ -77,7 +77,7 @@ function World() {
     // swap the world first: menus always show the village, matches use the map picked in the lobby
     const wk = mode === 'edit' ? useWorkshop.getState() : null
     const entry = wk ? wk.maps.find((x) => x.id === wk.editing.cid) : null
-    const map = mode === 'game' ? st.settings.map : entry ? entry.base : 'forest'
+    const map = mode === 'game' ? (st.settings.rules === 'hunt' ? 'forest' : st.settings.map) : entry ? entry.base : 'forest'
     const custom = mode === 'game' ? st.settings.custom : entry
     const match = mode === 'game' ? st.match : null            // multiplayer: everybody builds the same world from the host's seed
     loadMap(map, custom?.seed ?? (match ? match.seed : Math.floor(Math.random() * 1e6)), custom, { hides: mode === 'game' && st.settings.mode === 'sanity', variant: mode === 'game' && !custom ? st.settings.variant : 1 })       // (an edited map keeps its layout; Sanity Mode adds hiding spots)

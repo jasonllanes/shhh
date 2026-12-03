@@ -899,3 +899,5 @@ body.touch .vitals .bag { left: auto; bottom: auto; }
 .tk-panel.on { background: #e5384f; box-shadow: 0 0 0.8em #e5384f; }
 .tk-floor { position: relative; width: min(20em, 84vw); height: 10em; border-radius: 0.8em; background: repeating-linear-gradient(45deg, #d9c19a, #d9c19a 1em, #cfb68e 1em, #cfb68e 2em); border: 0.16em solid var(--ink, #3a2542); overflow: hidden; }
 .tk-dust { position: absolute; width: 2.4em; height: 1.7em; border-radius: 50%; border: 0; background: radial-gradient(circle, #8a7358 0%, #6e5b46 55%, rgba(110, 91, 70, 0) 72%); cursor: pointer; }
+
+.vbar .arrows { color: #ffe27a; letter-spacing: 0.05em; }

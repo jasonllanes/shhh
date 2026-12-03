@@ -10,6 +10,7 @@ import { Viewmodel, Hands, makeArrow } from './gun.js'
 import { sfx, setDark } from './sfx.js'
 import { rulesOf } from './modes.js'
 import { lootInfo } from './objects.js'
+import { DeerActor } from './deer.js'
 import * as RULES from './rules.js'
 import { buildHide, HIDE_KINDS } from './hides.js'
 import { netMethods } from './simnet.js'
@@ -185,7 +186,8 @@ export class Sim {
     this.rules = rulesOf(settings)                             // the ruleset on top of the mode: classic | infection | tagwar | race | sod | sanity
     this.elimEvery = Math.max(20, Math.min(180, +settings.elimEvery || 60)); this.elimT = this.elimEvery; this.elimCount = 0       // Steal or Die: seconds between eliminations
     this.respawnQ = []; this.inspMarks = new Map(); this.inspCd = 0; this.elimOrder = []
-    this.target = settings.loot || 5; this.convCount = 0
+    this.hunt = this.rules === 'hunt'                          // Herd Hunt: the players are deer in a herd of AI deer; one hunter with a few arrows
+    this.herds = []; this.panic = null; this.target = this.hunt ? 0 : (settings.loot || 5); this.convCount = 0
     this.nextId = 1
     this.fireCd = 0
     this.shotRecent = 0
@@ -235,7 +237,7 @@ export class Sim {
       const rr = (a, b) => a + rng() * (b - a)
       const pk = (arr) => arr[Math.floor(rng() * arr.length)]
       const shuffle = (arr) => { const o = [...arr]; for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [o[i], o[j]] = [o[j], o[i]] } return o }
-      const spots = shuffle(world.lootSpots).slice(0, s.loot)
+      const spots = shuffle(world.lootSpots).slice(0, this.hunt ? 0 : s.loot)
       for (const sp of spots) this.addLoot(sp)
       this.addHides()
 
@@ -244,7 +246,7 @@ export class Sim {
       let humanRole = this.match ? null : killer ? 'thief' : s.role === 'random' ? pick(['thief', 'police']) : s.role
       this.humanRole = humanRole
       const police = [], thieves = []
-      const policeNames = shuffle(POLICE_NAMES)
+      const policeNames = this.hunt ? shuffle(['Hunter Oak', 'Hunter Pine', 'Hunter Birch', 'Hunter Ash']) : shuffle(POLICE_NAMES)
       const thiefNames = shuffle(THIEF_NAMES)
       for (let i = 0; i < nPolice; i++) {
         const sp = world.cfg.policeSpawn(i, nPolice)
@@ -269,6 +271,7 @@ export class Sim {
         a.name = thiefNames[i % thiefNames.length]; thieves.push(a)
         if (this.skillKind() === 'thief') { a.flash = killer ? 0 : (s.flash ?? 2); a.swap = s.swap ?? 1 }               // thief skills: flashbangs and look swaps left
       }
+      for (const p of police) p.ammo = Math.max(8, nThieves * 3 + 5)                       // (Herd Hunt: the hunter's arrows)
       if (this.match) this.netSeat(police, thieves)
       else this.human = humanRole === 'police' ? police[0] : thieves[0]
       if (this.human) { this.human.human = true; this.human.name = 'You' }
@@ -286,7 +289,7 @@ export class Sim {
     for (let i = 0; i < count; i++) {
       const p = pick(posts)
       const a = this.makeAgent('npc', pick(this.civ), p.x + rand(-1.5, 1.5), p.z + rand(-1.5, 1.5))
-      a.name = 'Villager'
+      a.name = this.hunt ? 'Deer' : 'Villager'
       a.st = 'choose'; a.t = Math.random() * 3
     }
     this.buildGates()
@@ -297,7 +300,9 @@ export class Sim {
 
   makeAgent(kind, slug, x, z, rng = Math.random) {
     const baseScale = kind === 'police' ? 1 : 0.96 + rng() * 0.08
-    const actor = new Actor(slug, { scale: baseScale })
+    const deer = this.hunt && kind !== 'police'                  // (in Herd Hunt everybody but the hunter is a deer)
+    const actor = deer ? new DeerActor({ scale: 1.15, stag: rng() < 0.45, coat: Math.floor(rng() * 5) }) : new Actor(slug, { scale: baseScale })
+    if (deer) slug = 'deer'
     const a = {
       id: this.nextId++, kind, slug, baseScale, human: false, hp: 100, actor, x, z, yaw: rng() * 6.28, speed: 0,
       alive: true, caught: false, hidden: false, noClip: false, noClipFinal: false,
@@ -679,6 +684,7 @@ export class Sim {
   buildGates() {
     this.gates = []
     this.gateGroup = new THREE.Group(); this.root.add(this.gateGroup)
+    if (this.hunt) return
     for (const g of world.gates || []) {
       const exit = g.role === 'exit'
       const col = exit ? '#ff9a3d' : '#4de1ff'
@@ -811,6 +817,7 @@ export class Sim {
 
   thiefBotThink(a, dt) {
     const tb = a.tb
+    if (this.hunt) return this.herdThink(a, dt)                  // (a bot deer just lives in the herd)
     if (this.mode === 'sanity' && this.ghostT <= 0 && a.st === 'hunt') { a.st = 'choose'; a.stealing = false; a.actor.target.steal = 0; a.path = []; a.knock = 0 }      // (the monster calms down again)
     if (a.blindT > 0) {                                   // flashbanged (Sanity Mode: by the citizen): stops and rubs their eyes
       if (tb.mode === 'approach' || tb.mode === 'steal') this.abortThief(a, 1)
@@ -1096,7 +1103,8 @@ export class Sim {
   }
 
   botShoot(p, victim) {
-    this.shots++
+    if (this.hunt && (p.ammo ?? 0) <= 0) return
+    this.shots++; this.spendAmmo(p)
     sfx.shot()
     this.muzzle(p)
     this.fx.shot(new THREE.Vector3(p.x, 1.3, p.z), new THREE.Vector3(victim.x, 1.1, victim.z))
@@ -1112,6 +1120,7 @@ export class Sim {
 
   // Everybody nearby flinches and freezes when a gun goes off.
   shootNearby(p) {
+    if (this.hunt) this.spook(p)
     const me = this.human
     if (me && me.human && me !== p && me.alive && !me.caught && !this.spectating && this.status === 'playing' && !me.stealing && dist(me, p) < 22) this.lookAt = { x: p.x, z: p.z, t: 0.9 }
     for (const o of this.agents) {
@@ -1134,7 +1143,7 @@ export class Sim {
     if (this.demo || this.cine || this.status !== 'playing' || (this.net && !this.isAuth) || !a || !v || !a.alive) return null
     if (this.mode === 'steal') {
       if (a.kind !== 'police') return null
-      if (v.kind === 'npc') return this.livePolice().length === 1 ? 'wrong' : null
+      if (v.kind === 'npc') return this.livePolice().length === 1 && !this.hunt ? 'wrong' : null
       if (v.kind === 'thief') { const free = this.freeThieves(); return !v.caught && free.length === 1 && free[0] === v ? 'catch' : null }
     } else if (this.mode === 'killer') {
       if (a.kind === 'thief' && v.kind === 'thief' && !v.caught && v.alive && this.freeThieves().length === 2) return 'stab'
@@ -1257,6 +1266,65 @@ export class Sim {
       else this.wrongShot(shooter)
     } else if (guest) this.net.toHost({ t: 'in', k: 'shot', s: shooter.id, tgt: target.id })
     else this.hitSeat(target, shooter)
+  }
+
+  canInvestigate() { return this.rules === 'infection' || this.hunt }
+
+  // ---- Herd Hunt ---------------------------------------------------------------------------------------------------------------
+  spendAmmo(p) { if (this.hunt && p.kind === 'police') p.ammo = Math.max(0, (p.ammo ?? 0) - 1) }
+  // a shot spooks every deer that is anywhere near it: they bolt away for a few seconds
+  spook(p) { this.panic = { x: p.x, z: p.z, t: 7, at: this.time } }
+  // the AI deer (villagers and bot players alike): graze, wander near their herd, now and then look up, and run when a shot rings out
+  herdThink(a, dt) {
+    if (!this.herds.length) this.initHerds()
+    const pn = this.panic
+    if (pn && this.time - pn.at < pn.t && dist(a, pn) < 36 && a.st !== 'flee' && a.fleeAt !== pn.at) {
+      a.fleeAt = pn.at
+      let dx = a.x - pn.x, dz = a.z - pn.z; const m = Math.hypot(dx, dz) || 1; dx /= m; dz /= m
+      const ang = Math.atan2(dx, dz) + rand(-0.9, 0.9)
+      this.setPath(a, a.x + Math.sin(ang) * rand(14, 24), a.z + Math.cos(ang) * rand(14, 24), false, 2)
+      a.st = 'flee'; a.t = rand(4, 7); a.grazing = false
+    }
+    if (a.st !== 'flee') a.sprinting = false
+    switch (a.st) {
+      case 'flee': {
+        a.sprinting = true
+        a.t -= dt
+        const done = this.follow(a, dt, 5.2)
+        if (a.aborted) a.aborted = false
+        if (done || a.t <= 0) { a.sprinting = false; a.st = 'look'; a.t = rand(1.5, 3); a.speed = 0 }
+        break
+      }
+      case 'graze': a.speed = 0; a.grazing = true; a.t -= dt; if (a.t <= 0) { a.grazing = false; a.st = 'choose' } break
+      case 'look': a.speed = 0; a.grazing = false; a.yaw += Math.sin(this.time * 0.9 + a.id) * 0.4 * dt; a.t -= dt; if (a.t <= 0) a.st = 'choose'; break
+      case 'wander': {
+        a.grazing = false
+        const done = this.follow(a, dt, (a.walkSpeed || 1.8) * 0.85)
+        if (a.aborted) { a.aborted = false; a.st = 'choose'; break }
+        if (done) { a.speed = 0; if (Math.random() < 0.65) { a.st = 'graze'; a.t = rand(4, 11) } else { a.st = 'look'; a.t = rand(2, 5) } }
+        break
+      }
+      default: {                                                      // choose: a spot near this deer's herd
+        const h = this.herds[a.id % this.herds.length]
+        let x = a.x, z = a.z
+        for (let i = 0; i < 8; i++) { const ax = h.x + rand(-9, 9), az = h.z + rand(-9, 9); if (isFree(ax, az)) { x = ax; z = az; break } }
+        this.setPath(a, x, z, false, 0.8)
+        a.st = 'wander'
+      }
+    }
+  }
+  initHerds() {
+    const spots = world.posts.filter((p) => p.kind === 'stroll')
+    this.herds = Array.from({ length: 5 }, (_, i) => { const p = spots[Math.floor(Math.random() * spots.length)] || { x: 0, z: 0 }; return { x: p.x, z: p.z, tx: p.x, tz: p.z, t: rand(10, 30) + i } })
+  }
+  updateHerds(dt) {
+    const spots = world.posts.filter((p) => p.kind === 'stroll')
+    for (const h of this.herds) {
+      h.t -= dt
+      if (h.t <= 0 && spots.length) { const p = spots[Math.floor(Math.random() * spots.length)]; h.tx = p.x; h.tz = p.z; h.t = rand(25, 55) }
+      const dx = h.tx - h.x, dz = h.tz - h.z, d = Math.hypot(dx, dz)
+      if (d > 0.5) { h.x += (dx / d) * Math.min(d, 0.9 * dt); h.z += (dz / d) * Math.min(d, 0.9 * dt) }
+    }
   }
 
   // Infection: the guard's Investigate tool. It looks at who is in front of you and reports "suspicious" or "looks ordinary". It is a judgement aid, not a verdict:
@@ -1386,6 +1454,7 @@ export class Sim {
 
   // a villager was hit: the guards are out (Steal), the shooter is slowed (Steal or Die), the citizen's sanity jumps (Sanity)
   wrongShot(p) {
+    if (this.hunt) { this.spook(p); return }                       // Herd Hunt: hitting an ordinary deer costs an arrow and sends the herd running, nothing more
     if (this.mode === 'killer') { this.netEmit({ k: 'slow', s: p.id }); this.applySlow(p) }
     else if (this.mode === 'sanity') this.bumpSanity(25)
     else this.eliminatePolice(p, 'innocent')
@@ -1474,7 +1543,7 @@ export class Sim {
     t.actor.target.steal = 0
     t.actor.hold('carry', null)
     if (t.tb?.target) { t.tb.target.claimed = null }
-    if (how === 'stab' || how === 'purge') {                    // stabbed (or voted out by the score): a flinch, blood, and down they go (hands stay down)
+    if (how === 'stab' || how === 'purge' || this.hunt) {       // stabbed (or voted out by the score): a flinch, blood, and down they go (hands stay down)
       t.actor.target.surrender = 0
       this.bloodHit(t, true); t.fallAt = this.time + 0.55
       sfx.lose()
@@ -1563,6 +1632,7 @@ export class Sim {
   toGo() {
     const n = this.freeThieves().length, ghost = this.mode === 'sanity'
     if (this.mode === 'killer') return n <= 1 ? 'One player left standing!' : `${n} players still in`
+    if (this.hunt) return n === 0 ? 'That was the last deer!' : n === 1 ? '1 deer left' : `${n} deer left`
     if (this.rules === 'tagwar') return n === 0 ? 'No thieves left!' : n === 1 ? '1 thief still free' : `${n} thieves still free`
     if (n === 0) return ghost ? 'That was the last ghost!' : 'That was the last thief!'
     return n === 1 ? (ghost ? '1 ghost to go' : '1 thief to go') : `${n} ${ghost ? 'ghosts' : 'thieves'} to go`
@@ -1583,6 +1653,7 @@ export class Sim {
     }
     const sanity = this.mode === 'sanity'
     // the big centre-screen call-out: "The Guards busted a thief!" (who did it and who it was goes in the small line)
+    if (this.hunt) { this.announce(me ? 'The hunter got you!' : 'The hunter got a deer!', `${bn} shot ${me ? 'you' : t.name} · ${this.toGo()}`, me ? 'bad' : 'good', 'sword', true); return }
     this.announce(`The ${sanity ? 'Citizen' : 'Guards'} busted ${me ? 'you' : sanity ? 'a ghost' : 'a thief'}!`,
       `${bn} ${how === 'witness' ? 'caught' : 'shot'} ${tn}${how === 'witness' ? ' red-handed' : ''} · ${this.toGo()}`, me ? 'bad' : 'good', 'sword', true)
   }
@@ -1833,7 +1904,7 @@ export class Sim {
     if (monster) { a.sitting = false; a.seatGo = null; a.chatGo = null; a.chatT = 0; a.pc = ''; a.emoting = false; a.stealing = false; a.stealP = 0 }
     const wantRun = held('ShiftLeft') || input.stickRun || monster
 
-    const cPress = consume('KeyC') && !monster
+    const cPress = consume('KeyC') && !monster && !this.hunt
     if (cPress) {
       if (a.sitting) this.standUp(a)
       else if (a.seatGo) this.cancelSeat(a)
@@ -1843,7 +1914,7 @@ export class Sim {
       if (consume('KeyT') && !a.stealing) this.useFlash(a)
       if (consume('KeyX') && !a.stealing) this.useSwap(a)
     }
-    if (consume('KeyR') && !a.stealing && !monster) { a.pc = a.pc === 'basket' ? 'broom' : a.pc === 'broom' ? '' : 'basket'; sfx.pop() }      // carry a basket, then a broom, then nothing
+    if (consume('KeyR') && !a.stealing && !monster && !this.hunt) { a.pc = a.pc === 'basket' ? 'broom' : a.pc === 'broom' ? '' : 'basket'; sfx.pop() }      // carry a basket, then a broom, then nothing
     if (a.sitting && ml > 0) this.standUp(a)                // moving stands you back up
     if (a.seatGo) {                                         // walking to the chosen seat by itself
       if (ml > 0 || a.stealing) this.cancelSeat(a)
@@ -1966,7 +2037,7 @@ export class Sim {
       else if (this.seatTarget) this.prompt = { text: 'Sit here', key: 'C' }
       else if (this.chatTarget) this.prompt = { text: 'Talk to this villager', key: 'Q' }
     }
-    if (this.rules === 'infection' && a.kind === 'police' && consume('KeyI') && this.inspCd <= 0) this.investigate(a)
+    if (this.canInvestigate() && a.kind === 'police' && consume('KeyI') && this.inspCd <= 0) this.investigate(a)
     // --- monster: claw
     if (monster) {
       this.fireCd = Math.max(0, this.fireCd - dt)
@@ -1999,6 +2070,7 @@ export class Sim {
         const near = this.stabTargetOf(a)
         if (near && !this.prompt && !a.sitting) this.prompt = { text: 'Stab', key: 'F' }       // someone is in reach: say how to attack
       }
+      else if (this.hunt && (a.ammo ?? 0) <= 0) { if ((key || click) && this.time - (this.missT || -9) > 2) { this.missT = this.time; this.toast('Out of arrows!', 'bad', 'warningCircle') } }
       else if (fps) { if (this.fireCd <= 0 && (key || (click && input.locked))) this.humanFire(a) }
       else if (this.scoped && this.fireCd <= 0 && (key || click)) { if (this.hover) this.tpsFire(a, this.hover); else this.tpsMiss(a) }
     } else {
@@ -2044,7 +2116,7 @@ export class Sim {
   updateSeat() {
     const h = this.human
     let target = null
-    if (h && !this.demo && this.status === 'playing' && !this.paused && this.camera && !h.sitting && !h.seatGo && h.alive && !this.spectating) {
+    if (h && !this.hunt && !this.demo && this.status === 'playing' && !this.paused && this.camera && !h.sitting && !h.seatGo && h.alive && !this.spectating) {
       const o = this.camera.position
       const d = this._d.set(0, 0, 0.5).unproject(this.camera).sub(o).normalize()
       let best = 1e9
@@ -2072,7 +2144,7 @@ export class Sim {
   updateChatTarget() {
     const h = this.human
     let target = null
-    if (h && h.human && h.kind !== 'police' && !this.demo && this.status === 'playing' && !this.paused && !this.uiPaused && !this.puzzleOpen && this.camera && !h.sitting && !h.seatGo && !h.chatGo && h.alive && !this.spectating) {
+    if (h && h.human && h.kind !== 'police' && !this.hunt && !this.demo && this.status === 'playing' && !this.paused && !this.uiPaused && !this.puzzleOpen && this.camera && !h.sitting && !h.seatGo && !h.chatGo && h.alive && !this.spectating) {
       const o = this.camera.position
       const d = this._d.set(0, 0, 0.5).unproject(this.camera).sub(o).normalize()
       let best = 1e9
@@ -2129,7 +2201,7 @@ export class Sim {
 
   // third person: a shot with nobody under the crosshair just goes down range
   tpsMiss(p) {
-    this.fireCd = FIRE_COOLDOWN; this.shotRecent = 1.2; this.shots++
+    this.fireCd = FIRE_COOLDOWN; this.shotRecent = 1.2; this.shots++; this.spendAmmo(p)
     sfx.shot()
     const gy = groundHeight(p.x, p.z)
     p.yaw = Math.atan2(this.viewDir.x, this.viewDir.z)
@@ -2183,7 +2255,7 @@ export class Sim {
   toggleView() { this.setView(this.view === 'fps' ? 'tps' : 'fps') }
 
   tpsFire(p, t) {
-    this.fireCd = FIRE_COOLDOWN; this.shotRecent = 1.6; this.shots++
+    this.fireCd = FIRE_COOLDOWN; this.shotRecent = 1.6; this.shots++; this.spendAmmo(p)
     const dx = t.x - p.x, dz = t.z - p.z
     p.yaw = Math.atan2(dx, dz)                                   // auto-aim: turn to face the target...
     p.actor.ov.aimDir.set(dx, -0.3, dz).normalize()
@@ -2199,7 +2271,7 @@ export class Sim {
   }
 
   humanFire(p) {
-    this.fireCd = FIRE_COOLDOWN; this.shotRecent = 1.6; this.shots++
+    this.fireCd = FIRE_COOLDOWN; this.shotRecent = 1.6; this.shots++; this.spendAmmo(p)
     sfx.shot()
     const o = this.camPos, d = this.viewDir
     const muzzle = new THREE.Vector3(p.x + Math.sin(p.yaw) * 0.7, 1.35, p.z + Math.cos(p.yaw) * 0.7)
@@ -2321,7 +2393,7 @@ export class Sim {
       if (a.human) { if (this.status === 'intro' || this.status === 'playing') this.humanUpdate(a, dt); continue }
       if (a.remote) { if (live) this.remoteStep(a, dt); continue }          // other players and the host's bots: placed from the network
       if (!live) continue
-      if (a.kind === 'npc') this.civilThink(a, dt)
+      if (a.kind === 'npc') { if (this.hunt) this.herdThink(a, dt); else this.civilThink(a, dt) }
       else if (a.kind === 'thief') this.thiefBotThink(a, dt)
       else this.policeBotThink(a, dt)
     }
@@ -2377,6 +2449,7 @@ export class Sim {
     if (!this.net || this.isAuth) RULES.susTick(this, dt)
     RULES.rulesTick(this, dt)
     if (this.inspCd > 0) this.inspCd -= dt
+    if (this.hunt && this.herds.length) this.updateHerds(dt)
     if (playing && this.isAuth) {
       this.witnessT -= dt; if (this.witnessT <= 0) { this.witnessT = 0.12; this.witnessTick() }
       this.suspTickT -= dt; if (this.suspTickT <= 0) { this.suspTickT = 0.3; this.suspicionTick(0.3) }
@@ -2411,7 +2484,7 @@ export class Sim {
   }
 
   // ---- skills (the thieves'; in Sanity Mode the citizen's) ---------------------------------
-  skillKind() { return this.mode === 'sanity' ? 'police' : 'thief' }
+  skillKind() { return this.mode === 'sanity' ? 'police' : this.hunt ? 'none' : 'thief' }
   // Flashbang: every guard within range with a clear line to the thief goes blind for a few seconds. Everybody runs this from the same event.
   useFlash(a) {
     if (!a.human || this.mode === 'killer' || this.status !== 'playing') return
@@ -2520,6 +2593,7 @@ export class Sim {
     else if (a.workAnim) name = a.workAnim
     else if (a.stealing || (a.kind === 'thief' && a.tb?.mode === 'steal')) name = 'Idle'
     if (!a.alive && a.actor.ov.fall > 0.9) act.frozen = true
+    if (this.hunt && a.slug === 'deer') act.target.head = (a.grazing || a.emoting) ? 1 : 0           // (head down to graze)
     act.play(name, 0.25, ts)
     act.root.position.set(a.x, groundHeight(a.x, a.z) + 0.045, a.z)
     act.root.rotation.y = a.yaw
@@ -2848,7 +2922,8 @@ export class Sim {
       rules: this.rules, stamina: h?.stamina ?? 100, tired: !!h?.tired,
       bag: (h?.bag || []).slice(-10).map((b) => ({ kind: b.kind, value: this.rules === 'sod' ? 0 : b.value })),
       sod: this.rules === 'sod' ? { next: Math.max(0, this.elimT), every: this.elimEvery, alive: this.freeThieves().length } : null,
-      inspect: this.rules === 'infection' && h?.kind === 'police' ? { cd: Math.max(0, this.inspCd) } : null,
+      hunt: this.hunt ? { ammo: this.livePolice().filter((x) => x.human || x.net === 'human').reduce((n, x) => n + (x.ammo ?? 0), 0) || (h?.ammo ?? 0), deer: this.freeThieves().length } : null,
+      inspect: this.canInvestigate() && h?.kind === 'police' ? { cd: Math.max(0, this.inspCd) } : null,
       hp: h ? h.hp : 100, hurt: this.hurtT > 0, hurtK: Math.min(1, this.hurtT / 1.3), hurtDir: this.hurtDir ?? null,
       prompt: this.prompt,
       stealP: h?.kind === 'thief' ? h.stealP : 0,

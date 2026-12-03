@@ -72,7 +72,7 @@ function Stick({ c, p, s, editing, onSel, picked }) {
   )
 }
 
-function Button({ c, p, s, editing, on, badge, onSel, picked, claw, knife }) {
+function Button({ c, p, s, editing, on, badge, onSel, picked, claw, knife, hunt }) {
   const [down, setDown] = useState(false)
   const [latched, setLatched] = useState(false)           // (toggle buttons such as Run: tap on, tap off)
   const act = ACT[c.id] || []
@@ -95,8 +95,8 @@ function Button({ c, p, s, editing, on, badge, onSel, picked, claw, knife }) {
         </button>
       ) : (
       <button type="button" className={`tbtn ${c.size || ''} ${c.skill ? 'skillb' : ''} ${c.skill && badge === 0 ? 'spent' : ''} ${down || on ? 'down' : ''} ${editing ? 'editing' : ''} ${picked ? 'picked' : ''}`} {...h} onContextMenu={(e) => e.preventDefault()} aria-label={c.hint || c.label}>
-        <span className="ti">{c.id === 'fire' && claw ? '🐾' : c.id === 'fire' && knife ? '🗡' : c.icon}</span>
-        <span className="tl">{c.id === 'fire' && claw ? 'Claw' : c.id === 'fire' && knife ? 'Stab' : c.label}</span>
+        <span className="ti">{c.id === 'talk' && hunt ? '🌿' : c.id === 'fire' && claw ? '🐾' : c.id === 'fire' && knife ? '🗡' : c.icon}</span>
+        <span className="tl">{c.id === 'talk' && hunt ? 'Graze' : c.id === 'fire' && claw ? 'Claw' : c.id === 'fire' && knife ? 'Stab' : c.label}</span>
         {badge != null && <span className="tbadge">×{badge}</span>}
       </button>
       )}
@@ -140,6 +140,7 @@ function PromptButton({ prompt }) {
 // which buttons this player has right now
 function wanted(c, hud) {
   if (c.id === 'inspect' && !hud.inspect) return false
+  if (hud.rules === 'hunt' && ['use', 'sit', 'carry', 'carry2', 'flash', 'swap'].includes(c.id)) return false         // (a deer has no use for these)
   if (hud.monster && !['fire', 'stick', 'pause', 'view'].includes(c.id)) return false          // a monster can only claw (and walk)
   if (c.who === 'police' && !(hud.canKill && !(c.id === 'aim' && hud.mode === 'killer'))) return false
   if (c.who === 'thief' && hud.role !== 'thief') return false
@@ -160,7 +161,7 @@ export function TouchControls({ hud, editing = false, page: forced, lookOnly = f
       {!editing && hud?.prompt && hud.status === 'playing' && <PromptButton prompt={hud.prompt} />}
       {shown.map((c) => {
         const p = placeOf(c, layout, c.who === 'skill' && hud?.role === 'police'), z = s * scaleOf(c.id, layout)
-        return c.joystick ? <Stick key={c.id} c={c} p={p} s={z} editing={editing} onSel={onSel} picked={sel === c.id} /> : <Button key={c.id} c={c} p={p} s={z} editing={editing} onSel={onSel} picked={sel === c.id} on={c.id === 'aim' && !!hud?.scoped} claw={!!hud?.monster} knife={hud?.mode === 'killer'} badge={c.id === 'flash' ? hud?.skills?.flash : c.id === 'swap' ? hud?.skills?.swap : undefined} />
+        return c.joystick ? <Stick key={c.id} c={c} p={p} s={z} editing={editing} onSel={onSel} picked={sel === c.id} /> : <Button key={c.id} c={c} p={p} s={z} editing={editing} onSel={onSel} picked={sel === c.id} on={c.id === 'aim' && !!hud?.scoped} hunt={hud?.rules === 'hunt'} claw={!!hud?.monster} knife={hud?.mode === 'killer'} badge={c.id === 'flash' ? hud?.skills?.flash : c.id === 'swap' ? hud?.skills?.swap : undefined} />
       })}
     </div>
   )

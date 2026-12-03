@@ -141,6 +141,11 @@ export const VIEWS = [
   { id: 'fps', name: 'First person', icon: 'sword', desc: 'Crosshair & pistol in hand' },
 ]
 
+// Herd Hunt words for the two sides
+export const HUNT_ROLES = {
+  thief: { name: 'Deer', sub: 'Blend into the herd', tip: 'Graze (hold Q) and wander like the others. Sprinting is what gives a deer away.', desc: 'You are a deer among a herd of ordinary deer. Act like them: graze, wander, and keep calm. The hunter has to work out which deer are players, and a shot at the wrong one only scares the herd. Survive until the timer ends.' },
+  police: { name: 'Hunter', sub: 'Find the deer', tip: 'Watch for the deer that run, zig-zag or never graze. Investigate a suspect first: arrows are limited.', desc: 'One hunter, a herd of deer, and a few arrows. Some deer are players: find them. A shot at an ordinary deer wastes an arrow and sends the whole herd running. Find every deer player before your arrows run out.' },
+}
 const BOT_NAMES = { thief: ['Mittens', 'Bubbles', 'Whisper', 'Noodle'], police: ['Guard Biscuit', 'Sgt. Waffles', 'Guard Pudding', 'Capt. Muffin'] }
 
 export function Setting({ icon, name, desc, children }) {
@@ -158,6 +163,7 @@ export function Lobby() {
   const touch = useControlMode() === 'touch'
   const role = s.role
   const cards = mapCards(useWorkshop((st) => st.maps))
+  const hunt = rulesOf(s) === 'hunt'
   const slots = useMemo(() => {
     const out = []
     const killer = s.mode === 'killer'
@@ -177,17 +183,17 @@ export function Lobby() {
             <div className="paper col-left">
               <h3 className="col-h"><Icon name="adventure" /> Your role</h3>
               <div className="role-grid" style={s.mode === 'killer' ? { opacity: 0.4, pointerEvents: 'none' } : undefined}>
-                {Object.entries(ROLES).map(([k, r]) => (
+                {Object.entries(ROLES).map(([k, r0]) => { const r = hunt && HUNT_ROLES[k] ? { ...r0, ...HUNT_ROLES[k] } : r0; return (
                   <button key={k} className={`role-card ${role === k ? 'sel' : 'dim'}`} style={{ backgroundImage: `url(${asset(`ui/${r.card}.png`)})` }} onClick={() => { sfx.pop(); setSettings({ role: k }) }}>
                     <span className="nm">{s.mode === 'sanity' && k !== 'random' ? { thief: 'Ghost', police: 'Citizen' }[k] : r.name}</span>
                     <Icon name={r.pic} className="pic" />
                     <span className="sub">{r.sub}</span>
                     {role === k && <Icon name="tickV2" className="tick" />}
                   </button>
-                ))}
+                ) })}
               </div>
-              <div className="role-desc paper">{s.mode === 'killer' ? 'You are one of the players — find out who is racing you, and take them out.' : ROLES[role].desc}</div>
-              <div className="role-tip"><Icon name="energy" /><span><b>Tip:</b> {touch ? noKeys(ROLES[role].tip) : ROLES[role].tip}</span></div>
+              <div className="role-desc paper">{s.mode === 'killer' ? 'You are one of the players — find out who is racing you, and take them out.' : (hunt && HUNT_ROLES[role] ? HUNT_ROLES[role] : ROLES[role]).desc}</div>
+              <div className="role-tip"><Icon name="energy" /><span><b>Tip:</b> {(() => { const tp = (hunt && HUNT_ROLES[role] ? HUNT_ROLES[role] : ROLES[role]).tip; return touch ? noKeys(tp) : tp })()}</span></div>
               <h3 className="col-h"><Icon name="mail" /> Players ({slots.length})</h3>
               <div className="slots">
                 {slots.map((p, i) => (
@@ -201,7 +207,7 @@ export function Lobby() {
               <h3 className="col-h" style={{ marginTop: '0.2em' }}><Icon name="mail" /> Mode</h3>
               <div className="map-grid three">
                 {MODES.map((m) => (
-                  <button key={m.id} className={`map-card ${rulesOf(s) === m.id ? 'sel' : ''}`} onClick={() => { sfx.pop(); setSettings({ mode: m.mode, rules: m.id, ...(m.mode === 'killer' && s.thieves < 2 ? { thieves: 4 } : {}) }) }}>
+                  <button key={m.id} className={`map-card ${rulesOf(s) === m.id ? 'sel' : ''}`} onClick={() => { sfx.pop(); setSettings({ mode: m.mode, rules: m.id, ...(m.mode === 'killer' && s.thieves < 2 ? { thieves: 4 } : {}), ...(m.id === 'hunt' ? { thieves: Math.max(2, s.thieves), police: 1, minutes: 5, map: 'forest', custom: null, customId: null } : {}) }) }}>
                     <Icon name={m.icon} />
                     <div><div className="nm">{m.name}</div><div className="ds">{m.desc}</div></div>
                     {rulesOf(s) === m.id && <Icon name="tickV2" className="tick" />}
@@ -210,7 +216,7 @@ export function Lobby() {
               </div>
               <div className="mode-info">{MODE_INFO[rulesOf(s)]}</div>
               <h3 className="col-h" style={{ marginTop: '0.6em' }}><Icon name="shop" /> Map</h3>
-              <MapChooser s={s} set={setSettings} />
+              <MapChooser s={s} set={setSettings} only={hunt ? 'forest' : undefined} />
               <h3 className="col-h" style={{ marginTop: '0.9em' }}><Icon name="options" /> Camera</h3>
               <div className="map-grid">
                 {VIEWS.map((m) => (
@@ -223,16 +229,16 @@ export function Lobby() {
               </div>
               <Setting icon="sword" name="Tap to scope" desc={touch ? 'Off: hold the Aim button to aim' : 'Off: hold right-click to aim'}><Toggle value={s.aimMode !== 'hold'} onChange={(v) => setSettings({ aimMode: v ? 'tap' : 'hold' })} /></Setting>
               <h3 className="col-h" style={{ marginTop: '0.9em' }}><Icon name="settings" /> Rules</h3>
-              <Setting icon="key" name={s.mode === 'killer' ? 'Players' : s.mode === 'sanity' ? 'Ghosts' : 'Thieves'} desc={s.mode === 'killer' ? 'You and the bots' : 'Team up'}><Stepper value={Math.max(s.mode === 'killer' ? 2 : 1, s.thieves)} min={s.mode === 'killer' ? 2 : 1} max={8} onChange={(v) => setSettings({ thieves: v })} /></Setting>
-              {s.mode !== 'killer' && <Setting icon="armor" name={s.mode === 'sanity' ? 'Citizens' : 'Guards'} desc="Guards on patrol"><Stepper value={s.police} min={1} max={4} onChange={(v) => setSettings({ police: v })} /></Setting>}
-              <Setting icon="shop" name="Villagers" desc="Busy folks doing chores"><Stepper value={s.npcs} min={10} max={80} step={5} onChange={(v) => setSettings({ npcs: v })} /></Setting>
-              {<Setting icon="chestRuby" name="Treasures" desc="Items the thieves must take"><Stepper value={s.loot} min={3} max={10} onChange={(v) => setSettings({ loot: v })} /></Setting>}
+              <Setting icon="key" name={s.mode === 'killer' ? 'Players' : s.mode === 'sanity' ? 'Ghosts' : hunt ? 'Deer players' : 'Thieves'} desc={s.mode === 'killer' ? 'You and the bots' : 'Team up'}><Stepper value={Math.max(s.mode === 'killer' ? 2 : 1, s.thieves)} min={s.mode === 'killer' ? 2 : 1} max={8} onChange={(v) => setSettings({ thieves: v })} /></Setting>
+              {s.mode !== 'killer' && <Setting icon="armor" name={s.mode === 'sanity' ? 'Citizens' : hunt ? 'Hunters' : 'Guards'} desc={hunt ? 'Hunters in the forest' : 'Guards on patrol'}><Stepper value={s.police} min={1} max={4} onChange={(v) => setSettings({ police: v })} /></Setting>}
+              <Setting icon="shop" name={hunt ? 'Herd size' : 'Villagers'} desc={hunt ? 'Ordinary deer in the herd' : 'Busy folks doing chores'}><Stepper value={s.npcs} min={10} max={80} step={5} onChange={(v) => setSettings({ npcs: v })} /></Setting>
+              {!hunt && <Setting icon="chestRuby" name="Treasures" desc="Items the thieves must take"><Stepper value={s.loot} min={3} max={10} onChange={(v) => setSettings({ loot: v })} /></Setting>}
               {rulesOf(s) === 'sod' && <Setting icon="timer" name="Elimination every" desc="The lowest score is out"><Stepper value={s.elimEvery ?? 60} min={20} max={180} step={10} onChange={(v) => setSettings({ elimEvery: v })} suffix="s" /></Setting>}
-              <Setting icon="timer" name="Round time" desc="Guards win at time-out"><Stepper value={s.minutes} min={3} max={12} onChange={(v) => setSettings({ minutes: v })} suffix="m" /></Setting>
-              <Setting icon="warningCircle" name="Theft alerts" desc="Guards get a ping on thefts"><Toggle value={s.alerts} onChange={(v) => setSettings({ alerts: v })} /></Setting>
-              <Setting icon="sword" name="Caught red-handed" desc="Seen stealing = game over"><Toggle value={s.instant} onChange={(v) => setSettings({ instant: v })} /></Setting>
-              {s.mode !== 'killer' && <Setting icon="energy" name="Flashbangs" desc={s.mode === 'sanity' ? 'Per citizen: blinds the ghosts for a few seconds' : 'Per thief: blinds the guards for a few seconds'}><Stepper value={s.flash ?? 2} min={0} max={5} onChange={(v) => setSettings({ flash: v })} /></Setting>}
-              <Setting icon="mail" name="Look swaps" desc={s.mode === 'sanity' ? "Per citizen: switch to another villager's look" : "Per thief: switch to another villager's look"}><Stepper value={s.swap ?? 1} min={0} max={5} onChange={(v) => setSettings({ swap: v })} /></Setting>
+              <Setting icon="timer" name="Round time" desc={hunt ? 'Deer win at time-out' : 'Guards win at time-out'}><Stepper value={s.minutes} min={3} max={12} onChange={(v) => setSettings({ minutes: v })} suffix="m" /></Setting>
+              {!hunt && <Setting icon="warningCircle" name="Theft alerts" desc="Guards get a ping on thefts"><Toggle value={s.alerts} onChange={(v) => setSettings({ alerts: v })} /></Setting>}
+              {!hunt && <Setting icon="sword" name="Caught red-handed" desc="Seen stealing = game over"><Toggle value={s.instant} onChange={(v) => setSettings({ instant: v })} /></Setting>}
+              {s.mode !== 'killer' && !hunt && <Setting icon="energy" name="Flashbangs" desc={s.mode === 'sanity' ? 'Per citizen: blinds the ghosts for a few seconds' : 'Per thief: blinds the guards for a few seconds'}><Stepper value={s.flash ?? 2} min={0} max={5} onChange={(v) => setSettings({ flash: v })} /></Setting>}
+              {!hunt && <Setting icon="mail" name="Look swaps" desc={s.mode === 'sanity' ? "Per citizen: switch to another villager's look" : "Per thief: switch to another villager's look"}><Stepper value={s.swap ?? 1} min={0} max={5} onChange={(v) => setSettings({ swap: v })} /></Setting>}
             </div>
           </div>
           <div className="foot">

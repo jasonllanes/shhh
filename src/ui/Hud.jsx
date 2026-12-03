@@ -23,6 +23,10 @@ const SANITY_ROLE = {
 }
 const KILLER_ROLE = { name: 'Player', icon: 'sword', card: 'card_pink', goal: 'Everybody races to steal — and everybody is hunting everybody. Shoot a rival to eliminate them, but shoot a villager and you are slowed down!' }
 const RULE_ROLE = {
+  hunt: {
+    thief: { name: 'Deer', icon: 'adventure', card: 'card_pink', goal: 'You are a deer among the herd. Graze (hold Q), wander and keep calm: sprinting and zig-zagging give you away. Survive until the timer ends!' },
+    police: { name: 'Hunter', icon: 'armor', card: 'card_blue', goal: 'Find the deer players among the herd. Watch who runs, zig-zags or never grazes, and use Investigate. Arrows are limited, and a shot at an ordinary deer spooks the whole herd.' },
+  },
   infection: {
     thief: { name: 'Thief', icon: 'key', card: 'card_pink', goal: 'Blend in. Take the treasure — rare things are worth more but keep you in the open longer. Watch your running and zig-zagging: guards can investigate anyone who acts oddly.' },
     police: { name: 'Guard', icon: 'armor', card: 'card_blue', goal: 'Watch behaviour: who runs, zig-zags, or lingers by the treasure? Use Investigate on a suspect (not always right!). Shoot only when you are sure — a villager means you are out.' },
@@ -40,9 +44,9 @@ const guideRows = (thief, view, hud, aimMode) => {
   return [
     [`${k('forward')}${k('left')}${k('back')}${k('right')}`, 'Move'], [k('run'), 'Run'], ['Esc', 'Pause'], ['Alt', 'Free mouse'],
     ...(hud.mode === 'killer' ? [[`Click / ${k('fire')}`, 'Stab (get close)']] : hud.monster ? [['Click', 'Claw the citizen']] : hud.canKill ? [['R-click', aimMode === 'hold' ? 'Hold to aim' : 'Aim (tap)'], ['Click', 'Shoot']] : []),
-    ...(hud.mode === 'sanity' ? [[thief ? `Hold ${k('use')}` : k('use'), thief ? 'Spoil a finished task' : 'Do a task']] : thief ? [[`Hold ${k('use')}`, 'Steal']] : []),
+    ...(hud.mode === 'sanity' ? [[thief ? `Hold ${k('use')}` : k('use'), thief ? 'Spoil a finished task' : 'Do a task']] : thief && hud.rules !== 'hunt' ? [[`Hold ${k('use')}`, 'Steal']] : []),
     ...(hud.inspect ? [[k('inspect'), 'Investigate (look at someone)']] : []),
-    [k('use'), 'Open doors'], ...(thief ? [[k('talk'), 'Talk to a villager']] : []), [k('sit'), 'Sit down'], [k('carry'), 'Carry a basket / broom'], ...(hud.skills ? [...(hud.skills.flashOn ? [[k('flash'), 'Flashbang']] : []), [k('swap'), 'Switch look']] : []),
+    [k('use'), 'Open doors'], ...(hud.rules === 'hunt' ? (thief ? [[k('talk'), 'Hold to graze']] : []) : [...(thief ? [[k('talk'), 'Talk to a villager']] : []), [k('sit'), 'Sit down'], [k('carry'), 'Carry a basket / broom']]), ...(hud.skills ? [...(hud.skills.flashOn ? [[k('flash'), 'Flashbang']] : []), [k('swap'), 'Switch look']] : []),
     ...(view === 'tps' && !hud.camLock ? [['Wheel', 'Camera zoom']] : []), [k('view'), view === 'fps' ? '3rd person' : '1st person'],
   ]
 }
@@ -121,6 +125,7 @@ export function Hud() {
         {hud.sod && <div className={`sodbar ${hud.sod.next < 10 ? 'low' : ''}`}><b>Next elimination</b><span>{fmt(hud.sod.next)}</span><small>{hud.sod.alive} still in · the lowest score goes</small></div>}
         {hud.status === 'playing' && !hud.ghostView && (
           <div className="vitals">
+            {hud.hunt && hud.role === 'police' && <div className="vbar"><span>Arrows</span><b className="arrows">{'➶'.repeat(Math.min(hud.hunt.ammo, 14))}{hud.hunt.ammo > 14 ? ` ×${hud.hunt.ammo}` : ''}{hud.hunt.ammo === 0 ? 'none left' : ''}</b></div>}
             {hud.bag?.length > 0 && hud.mode !== 'sanity' && <div className="bag" title="What you have stolen">{hud.bag.map((b, i) => <span key={i} className="bag-i"><Icon name={lootIcons[b.kind] || 'coin'} />{b.value > 0 && <small>+{b.value}</small>}</span>)}</div>}
             {(hud.mode === 'killer' || (hud.role === 'police' && hud.mode === 'sanity' && hud.hp < 100)) && <div className="vbar"><span>Health</span><Bar value={hud.hp / 100} color="red" style={{ width: '9em' }} /></div>}
             {hud.stamina < 99 && hud.mode !== 'sanity' && <div className={`vbar ${hud.tired ? 'tired' : ''}`}><span>{hud.tired ? 'Out of breath' : 'Stamina'}</span><Bar value={hud.stamina / 100} color={hud.tired ? 'red' : 'green'} style={{ width: '9em' }} /></div>}
@@ -143,7 +148,7 @@ export function Hud() {
         {hud.hurtK > 0 && <div className="hurt-edges" style={{ '--k': hud.hurtK, '--top': hud.hurtDir == null ? 0.5 : Math.max(0, Math.cos(hud.hurtDir)), '--right': hud.hurtDir == null ? 0.5 : Math.max(0, Math.sin(hud.hurtDir)), '--bottom': hud.hurtDir == null ? 0.5 : Math.max(0, -Math.cos(hud.hurtDir)), '--left': hud.hurtDir == null ? 0.5 : Math.max(0, -Math.sin(hud.hurtDir)) }}><i className="e top" /><i className="e right" /><i className="e bottom" /><i className="e left" /></div>}
         {((hud.team && hud.team.length > 1) || (hud.players && hud.players.length > 1)) && (
           <div className="players paper tan">
-            {hud.team && hud.team.length > 1 && <><div className="guide-h"><Icon name={thief ? 'key' : 'armor'} /> {thief ? (hud.mode === 'sanity' ? 'Fellow ghosts' : 'Fellow thieves') : (hud.mode === 'sanity' ? 'Citizens' : 'Fellow police')}</div>{hud.team.map((p) => <div key={p.id} className={`pl ${p.out ? 'out' : ''}`}><i className="mate" />{p.name}{p.out ? ' 👻' : ''}</div>)}</>}
+            {hud.team && hud.team.length > 1 && <><div className="guide-h"><Icon name={thief ? 'key' : 'armor'} /> {thief ? (hud.mode === 'sanity' ? 'Fellow ghosts' : hud.rules === 'hunt' ? 'Fellow deer' : 'Fellow thieves') : (hud.mode === 'sanity' ? 'Citizens' : 'Fellow police')}</div>{hud.team.map((p) => <div key={p.id} className={`pl ${p.out ? 'out' : ''}`}><i className="mate" />{p.name}{p.out ? ' 👻' : ''}</div>)}</>}
             {hud.players && hud.players.length > 1 && <><div className="guide-h" style={{ marginTop: hud.team ? '0.4em' : 0 }}><Icon name="mail" /> Players</div>{hud.players.map((p) => <div key={p.id} className={`pl ${p.out ? 'out' : ''}`}><i className={p.mate ? 'mate' : ''} />{p.name}{p.out ? ' 👻' : ''}</div>)}</>}
           </div>
         )}
@@ -152,7 +157,7 @@ export function Hud() {
         <div className="hud-left">
           <div className="paper tan badge-card">
             <Icon name={r.icon} />
-            <div><div className="r">{r.name}</div><div className="o">{hud.rules === 'tagwar' ? (thief ? 'Steal — or be recruited' : 'Recruit the thieves') : hud.rules === 'infection' && !thief ? 'Investigate & catch' : hud.rules === 'sod' ? 'Steal, stab, survive' : hud.mode === 'killer' ? 'Out-steal & outlast' : hud.mode === 'sanity' ? (thief ? 'Spoil the tasks' : 'Finish the tasks') : thief ? 'Steal the treasure' : 'Catch the thief'}</div></div>
+            <div><div className="r">{r.name}</div><div className="o">{hud.rules === 'hunt' ? (thief ? 'Blend into the herd' : 'Find the deer') : hud.rules === 'tagwar' ? (thief ? 'Steal — or be recruited' : 'Recruit the thieves') : hud.rules === 'infection' && !thief ? 'Investigate & catch' : hud.rules === 'sod' ? 'Steal, stab, survive' : hud.mode === 'killer' ? 'Out-steal & outlast' : hud.mode === 'sanity' ? (thief ? 'Spoil the tasks' : 'Finish the tasks') : thief ? 'Steal the treasure' : 'Catch the thief'}</div></div>
           </div>
           {thief && hud.mode !== 'killer' && (
             <div className="heat">
@@ -172,15 +177,15 @@ export function Hud() {
           <div className="tasks paper">
             <div className="tasks-h">
               <Icon name="mail" />
-              <b>{hud.mode === 'sanity' ? 'Tasks' : thief ? 'Your tasks' : 'Mission'}</b>
-              <span className="count">{doneCount}/{tasks.length}</span>
+              <b>{hud.rules === 'hunt' ? (thief ? 'Survive' : 'The hunt') : hud.mode === 'sanity' ? 'Tasks' : thief ? 'Your tasks' : 'Mission'}</b>
+              <span className="count">{hud.rules === 'hunt' ? `${hud.hunt?.deer ?? 0} deer` : `${doneCount}/${tasks.length}`}</span>
             </div>
-            <Bar value={tasks.length ? doneCount / tasks.length : 0} color={thief ? 'pink' : 'cyan'} style={{ marginBottom: '0.35em' }} />
+            {hud.rules !== 'hunt' && <Bar value={tasks.length ? doneCount / tasks.length : 0} color={thief ? 'pink' : 'cyan'} style={{ marginBottom: '0.35em' }} />}
             {!thief && hud.mode !== 'sanity' && (
               <div className={`task catch ${hud.thievesFree === 0 ? 'done' : ''}`}>
                 <span className="chk">{hud.thievesFree === 0 ? <Icon name="tickV2" /> : <i />}</span>
                 <span className="pic"><Icon name="sword" /></span>
-                <span className="txt"><b>Catch {hud.thievesFree === 1 ? 'the thief' : `all ${hud.thievesFree} thieves`}</b><small>Only shoot when you’re sure!</small></span>
+                <span className="txt"><b>{hud.rules === 'hunt' ? `Find ${hud.thievesFree === 1 ? 'the deer player' : `all ${hud.thievesFree} deer players`}` : `Catch ${hud.thievesFree === 1 ? 'the thief' : `all ${hud.thievesFree} thieves`}`}</b><small>{hud.rules === 'hunt' ? 'Arrows are limited: be sure!' : 'Only shoot when you’re sure!'}</small></span>
               </div>
             )}
             {tasks.map((t) => (
@@ -190,14 +195,14 @@ export function Hud() {
                 <span className="txt"><b>{hud.mode === 'sanity' ? (thief ? 'Haunt' : 'Task') : thief ? 'Steal' : 'Guard'}: {t.name}</b><small>{hud.mode === 'sanity' ? (thief ? (t.taken ? 'Finished — spoil it!' : 'Not done yet') : (t.taken ? 'Done!' : t.zone)) : t.taken ? (thief ? 'Got it!' : 'Stolen!') : t.zone}</small></span>
               </div>
             ))}
-            {thief && <div className="task-foot">{hud.mode === 'sanity' ? 'Spoil finished tasks so the citizen must redo them!' : 'Never steal where a guard can see you!'}</div>}
+            {thief && <div className="task-foot">{hud.rules === 'hunt' ? 'Graze, wander, never sprint: survive until sunset!' : hud.mode === 'sanity' ? 'Spoil finished tasks so the citizen must redo them!' : 'Never steal where a guard can see you!'}</div>}
           </div>
         </div>
 
         <div className="hud-right">
           <div className="minimap-wrap"><span className="tag pop-text">MAP</span><Minimap /></div>
           <div className="counts">
-            {hud.mode === 'killer' ? <span className="chip t"><i />{hud.alive} still in</span> : <><span className="chip t"><i />{hud.thievesFree} {hud.mode === 'sanity' ? 'ghosts' : 'free'}</span><span className="chip p"><i />{hud.policeLeft} {hud.mode === 'sanity' ? 'citizen' : 'on duty'}</span></>}
+            {hud.mode === 'killer' ? <span className="chip t"><i />{hud.alive} still in</span> : <><span className="chip t"><i />{hud.thievesFree} {hud.rules === 'hunt' ? 'deer left' : hud.mode === 'sanity' ? 'ghosts' : 'free'}</span><span className="chip p"><i />{hud.policeLeft} {hud.rules === 'hunt' ? 'hunters' : hud.mode === 'sanity' ? 'citizen' : 'on duty'}</span></>}
           </div>
           <div className="guide paper tan">
             <div className="guide-h"><Icon name="options" /> Controls</div>

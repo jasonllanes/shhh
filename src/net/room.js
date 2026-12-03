@@ -25,7 +25,7 @@ export function normalizeSettings(s = {}) {
     rules: validRules(mode, s.rules),                              // the ruleset on top of the mode (Infection, Tag War, Steal or Die...)
     elimEvery: clampInt(s.elimEvery, 20, 180, d.elimEvery),        // Steal or Die: seconds between eliminations
     roles: s.roles === 'random' ? 'random' : 'choose',            // players pick their seats, or the roles are drawn when the host starts
-    map: MAPS.includes(s.map) ? s.map : d.map,
+    map: validRules(mode, s.rules) === 'hunt' ? 'forest' : MAPS.includes(s.map) ? s.map : d.map,        // (Herd Hunt is played in the forest)
     variant: s.variant === 2 && !s.custom ? 2 : 1,
     custom: cleanCustom(s.custom), customId: s.custom && s.customId ? String(s.customId).slice(0, 24) : null,      // a Map Workshop map travels with the room
     thieves: mode === 'killer' ? clampInt(s.thieves, 2, 8, 4) : clampInt(s.thieves, 1, 8, d.thieves),     // (Steal or Die Mode: this is the number of players)
