@@ -1202,6 +1202,7 @@ export class Sim {
       c.camPos.lerp(wantPos, Math.min(1, rdt * 2.0)); c.camLook.lerp(c.to.clone().add(new THREE.Vector3(0, 0.2, 0)), Math.min(1, rdt * 3))
       if (c.phase === 'impact' && c.t >= c.fly + c.impact) { c.phase = 'hold'; if (!c.remote) this.eliminatePolice(c.shooter, 'innocent') }       // ('wrong': now the officer pays for it)
     }
+    if (c.phase === 'hold' && c.kind === 'wrong' && this.status === 'playing' && c.t > c.fly + c.impact + 1.8) { this.endCine(); return }       // a wrong shot that did not end the round (the officer still has chances): back to the game
     c.ring -= rdt; if (c.ring <= 0 && c.phase === 'fly') { c.ring = 0.9; this.fx.ring(c.target.x, c.target.z, '#ffd23f', 3.4, 0.9) }       // the target pulses
     c.beam.material.opacity = 0.3 + Math.sin(this.time * 6) * 0.1
     c.beam.position.set(sh.x, groundHeight(sh.x, sh.z) + 4.5, sh.z)
@@ -2284,7 +2285,7 @@ export class Sim {
     if (this.paused) return
     if (this.cine) {                                           // slow motion: the world runs at a fraction of the speed, the show at full speed
       if (this.status === 'ended' && this.cine.phase !== 'hold' && !this.cine.remote) this.endCine()
-      else { const rdt = dt; this.updateCine(rdt); dt *= this.cine.scale }
+      else { const rdt = dt; this.updateCine(rdt); dt *= this.cine ? this.cine.scale : 1 }
     }
     this.time += dt
     // intro

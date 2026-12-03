@@ -244,7 +244,7 @@ export function Hud() {
                 ? <><b>{hud.cine.who}</b> lunges at <b>{hud.cine.victim}</b>…{hud.cine.phase !== 'fly' && <div className="cine-sub">{hud.cine.you ? 'You are out!' : hud.cine.who === 'You' ? 'You are the last one standing!' : 'Last one standing!'}</div>}</>
                 : hud.cine.kind === 'claw'
                   ? <><b>{hud.cine.who}</b> strikes at <b>{hud.cine.victim}</b>…{hud.cine.phase !== 'fly' && <div className="cine-sub">{hud.cine.you ? 'The ghosts got you!' : 'The citizen falls. The ghosts win!'}</div>}</>
-                  : <><b>{hud.cine.who}</b> fired at an innocent villager…{hud.cine.phase !== 'fly' && <div className="cine-sub">{hud.cine.who === 'You' ? 'That was no thief. You are out!' : 'That was no thief. The officer is out!'}</div>}</>}
+                  : <><b>{hud.cine.who}</b> fired at an innocent villager…{hud.cine.phase !== 'fly' && <div className="cine-sub">{hud.chancesLeft > 0 ? `That was no thief. ${hud.cine.who === 'You' ? 'You have' : 'The officer has'} ${hud.chancesLeft} ${hud.chancesLeft === 1 ? 'chance' : 'chances'} left.` : hud.cine.who === 'You' ? 'That was no thief. You are out!' : 'That was no thief. The officer is out!'}</div>}</>}
           </div>
         </div>
       )}
