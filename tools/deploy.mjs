@@ -14,6 +14,16 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const dist = path.join(root, 'dist')
 if (!fs.existsSync(path.join(dist, 'index.html'))) { console.error('dist/ is missing: run `vite build` first.'); process.exit(1) }
 
+// Online rooms need the Supabase settings baked into the build (from .env). A build made without them silently falls back to the
+// browser-only "local" rooms, whose invite links (?mp=local) show "no room" to anybody else. So refuse to publish such a build.
+const assetsDir = path.join(dist, 'assets')
+const hasSupabase = fs.readdirSync(assetsDir).filter((f) => f.endsWith('.js')).some((f) => /[a-z0-9]+\.supabase\.co/.test(fs.readFileSync(path.join(assetsDir, f), 'utf8')))
+if (!hasSupabase && !process.argv.includes('--allow-local')) {
+  console.error('This build has no Supabase settings (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY missing from .env), so online rooms would only work inside one browser.
+Put .env next to package.json and run `npm run deploy` again (or pass --allow-local to publish anyway).')
+  process.exit(1)
+}
+
 const git = (args, cwd) => execFileSync('git', args, { cwd, stdio: 'inherit' })
 const out = (args, cwd) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
 const remote = out(['remote', 'get-url', 'origin'], root)
