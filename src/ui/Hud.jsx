@@ -119,7 +119,6 @@ export function Hud() {
           <div className={`timer pop-text ${hud.timeLeft < 30 ? 'low' : ''}`}><Icon name="timer" />{fmt(hud.timeLeft)}</div>
         </div>
         {hud.sod && <div className={`sodbar ${hud.sod.next < 10 ? 'low' : ''}`}><b>Next elimination</b><span>{fmt(hud.sod.next)}</span><small>{hud.sod.alive} still in · the lowest score goes</small></div>}
-        {hud.stamina < 99 && hud.mode !== 'sanity' && hud.status === 'playing' && <div className={`stamina ${hud.tired ? 'tired' : ''}`}><span>{hud.tired ? 'Out of breath' : 'Stamina'}</span><Bar value={hud.stamina / 100} color={hud.tired ? 'red' : 'green'} style={{ width: '8em' }} /></div>}
         {hud.bag?.length > 0 && hud.mode !== 'sanity' && <div className="bag" title="What you have stolen">{hud.bag.map((b, i) => <span key={i} className="bag-i"><Icon name={lootIcons[b.kind] || 'coin'} />{b.value > 0 && <small>+{b.value}</small>}</span>)}</div>}
         {hud.inspect && <div className="inspect-hint">{hud.inspect.cd > 0 ? `Investigate ready in ${Math.ceil(hud.inspect.cd)}s` : touch ? 'Tap Investigate while looking at someone' : `Press ${keyOf('inspect')} to investigate who you are looking at`}</div>}
         {hud.mode === 'sanity' && !(hud.ghostT > 0) && <div className="sanity"><b>{hud.ghostT > 0 ? `GHOST TIME ${Math.ceil(hud.ghostT)}s` : 'Citizen’s sanity'}</b><Bar value={hud.ghostT > 0 ? hud.ghostT / 20 : hud.sanity / 100} color={hud.ghostT > 0 ? 'pink' : 'cyan'} style={{ width: '12em' }} /></div>}
@@ -185,6 +184,7 @@ export function Hud() {
         </div>
 
         <div className="bottom-hud">
+          {hud.stamina < 99 && hud.mode !== 'sanity' && hud.status === 'playing' && <div className={`stamina ${hud.tired ? 'tired' : ''}`}><span>{hud.tired ? 'Out of breath' : 'Stamina'}</span><Bar value={hud.stamina / 100} color={hud.tired ? 'red' : 'green'} style={{ width: '8em' }} /></div>}
           {hud.mode === 'sanity' && hud.ghostT > 0 && <div className="ghost-bar"><b>GHOST TIME {Math.ceil(hud.ghostT)}s</b><Bar value={hud.ghostT / 20} color="pink" style={{ width: '16em' }} /></div>}
           {hud.mode === 'killer' && <div className="hp-bar"><Icon name="warningCircle" style={{ height: '1.4em' }} /><b>HP</b><Bar value={hud.hp / 100} color="red" style={{ width: '14em' }} /></div>}
           {hud.chancesLeft != null && <div className="chances" title="Wrong shots on villagers before you are out">{Array.from({ length: hud.chancesTotal }, (_, i) => <span key={i} className={i < hud.chancesLeft ? 'on' : ''}>♥</span>)}<small>chances</small></div>}

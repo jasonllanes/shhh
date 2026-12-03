@@ -880,3 +880,6 @@ body.touch .sodbar { top: 3em; font-size: 0.8em; }
 .skillbtn b { position: absolute; right: 0.3em; top: 0.2em; font-size: 0.85em; color: var(--berry); }
 .skillbtn.out { opacity: 0.45; cursor: default; }
 body.touch .skillbar { display: none; }
+
+.bottom-hud .stamina { position: static; transform: none; }          /* (in the bottom row, above the HP bar) */
+body.touch .bottom-hud .stamina { bottom: auto; }
