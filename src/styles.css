@@ -232,7 +232,7 @@ kbd { display: inline-block; min-width: 1.6em; text-align: center; padding: 0.02
 .intro .card { display: flex; flex-direction: column; align-items: center; gap: 0.6em; animation: pop-in 0.6s cubic-bezier(0.3, 1.4, 0.5, 1) both; }
 .intro .big-card { width: 11em; aspect-ratio: 256 / 295; background: center / 100% 100% no-repeat; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding-bottom: 1em; position: relative; }
 .intro .big-card .nm { position: absolute; top: 0.2em; font-size: 1.5em; }
-.intro .big-card img { width: 60%; animation: bob 1.6s ease-in-out infinite; }
+.intro .big-card img { width: auto; height: 50%; max-width: 62%; object-fit: contain; animation: bob 1.6s ease-in-out infinite; }
 .intro .goal { max-width: 24em; text-align: center; font-size: 1.15em; padding: 0.2em 0.6em; }
 .intro .num { position: fixed; bottom: 14vh; font-size: 7em; font-weight: 700; animation: count 1s ease-out both; }
 
