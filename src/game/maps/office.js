@@ -478,7 +478,7 @@ export function buildOfficeMap({ world, box, doorBox, post, seed, variant = 1 })
     navHalf: 38,
     center: { x: 0, z: 0.2 },
     floorY: 0.05,
-    cam: { pitch: 0.3, dist: 5.2, pitchRange: [0.3, 0.3], distRange: [5.2, 5.2], noIndoor: true },     // fixed angle: no zooming out to look into the other rooms
+    cam: { pitch: 0.3, dist: 5.2, pitchRange: [-0.55, 1.15], distRange: [5.2, 5.2], noIndoor: true },     // the Forest's free tilt (aim up and down), but a fixed distance: no zooming out
     walkable,
     minLoot: 9,
     interiorLight: true,

@@ -266,7 +266,7 @@ export function buildDungeonMap({ world, box, post, seed, variant = 1 }) {
     navHalf: 40,
     center: { x: 0, z: 0 },
     floorY: 0.02,
-    cam: { pitch: 0.3, dist: 5.2, pitchRange: [0.3, 0.3], distRange: [5.2, 5.2], noIndoor: true },     // fixed angle: no zooming out or tilting up to see over the walls into other rooms
+    cam: { pitch: 0.3, dist: 5.2, pitchRange: [-0.55, 1.15], distRange: [5.2, 5.2], noIndoor: true },     // the Forest's free tilt (aim up and down), but a fixed distance: no zooming out
     walkable,
     minLoot: 9,
     policeSpawn: (i, n) => { const a = (i / Math.max(1, n)) * 6.28 + rnd(); return { x: hall.cx + Math.sin(a) * 4, z: hall.cz + Math.cos(a) * 4 } },
