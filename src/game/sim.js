@@ -2444,8 +2444,7 @@ export class Sim {
     this.applyFlash(a)
   }
   applyFlash(a) {
-    this.fx.burst(a.x, 1.4, a.z, '#ffffff', 26, 5, 1.6); this.fx.ring(a.x, a.z, '#ffffff', 9, 0.8)
-    sfx.flash()
+    sfx.flash()                                                 // (no sparkle or ring: only the sound and the white-out of whoever is blinded)
     let hit = 0
     const sanity = this.mode === 'sanity'                       // (Sanity Mode: the citizen blinds the ghosts)
     const targets = sanity ? this.agents.filter((x) => x.kind === 'thief' && x.alive && !x.caught) : this.livePolice()
