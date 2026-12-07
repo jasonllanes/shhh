@@ -2445,19 +2445,24 @@ export class Sim {
   }
   applyFlash(a) {
     sfx.flash()                                                 // (no sparkle or ring: only the sound and the white-out of whoever is blinded)
-    let hit = 0
+    let hit = 0, glimpse = 0
     const sanity = this.mode === 'sanity'                       // (Sanity Mode: the citizen blinds the ghosts)
     const targets = sanity ? this.agents.filter((x) => x.kind === 'thief' && x.alive && !x.caught) : this.livePolice()
     const foe = sanity ? 'ghosts' : 'police', foes = sanity ? 'ghost' : 'officer'
     for (const p of targets) {
       if (p.hidden || dist(p, a) > FLASH_RANGE || segmentBlocked(a.x, a.z, p.x, p.z)) continue
-      p.blindT = FLASH_TIME; hit++
+      // facing the flash: fully blinded. Looking sideways or away: just a quick, faint flicker
+      const face = Math.abs(wrap(Math.atan2(a.x - p.x, a.z - p.z) - this.viewYaw(p)))
+      const full = face < 1.05
+      const t = full ? FLASH_TIME : 0.7
+      if (t > (p.blindT || 0)) { p.blindT = t; p.blindK = full ? 1 : 0.5 }
+      if (full) hit++; else glimpse++
       if (p.pb?.mode === 'aim') { p.pb.mode = 'choose'; p.actor.target.aim = 0; p.actor.hold('gun', null) }
     }
     const me = this.me || this.human
     const who = a.human || a === this.me ? 'You' : a.name
     if (me && me !== a && me.kind !== a.kind) { if (me.blindT > 0) this.announce('Flashbang!', 'You are blinded for a few seconds', 'bad', 'warningCircle'); else if (dist(me, a) < 40) this.announce('Flashbang!', `${who} blinded the ${foe}`, 'bad', 'warningCircle') }
-    else if (me === a) this.announce('Flashbang!', hit ? `${hit} ${hit === 1 ? foes : foes + 's'} blinded — ${sanity ? 'get to the tasks' : 'run'}!` : `No ${foes} was close enough`, hit ? 'good' : 'bad', 'warningCircle')
+    else if (me === a) this.announce('Flashbang!', hit ? `${hit} ${hit === 1 ? foes : foes + 's'} blinded — ${sanity ? 'get to the tasks' : 'run'}!` : glimpse ? `They looked away: only a flicker` : `No ${foes} was close enough`, hit ? 'good' : 'bad', 'warningCircle')
   }
 
   // Switch look: the thief takes the appearance of another villager (the police lose track of them)
@@ -2900,6 +2905,7 @@ export class Sim {
       stealP: h?.kind === 'thief' ? h.stealP : 0,
       heat: this.heat,
       blind: Math.max(0, (this.me || h)?.blindT || 0),
+      blindK: (this.me || h)?.blindK ?? 1,
       hiding: h?.hideIn ? h.hideIn.kind : null,
       chancesLeft: (this.me || h)?.kind === 'police' && this.rules === 'classic' && this.mode === 'steal' && this.chances > 1 ? Math.max(0, this.chances - ((this.me || h).strikes || 0)) : null,
       chancesTotal: this.chances,
