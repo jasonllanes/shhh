@@ -12,6 +12,7 @@ import { useBinds, keyOf, promptKey } from '../game/keymap.js'
 
 const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`
 
+const SHOW_MINIMAP = false          // the little map in the top-right corner is hidden for now: set this to true to bring it back
 const ROLE = {
   thief: { name: 'Thief', icon: 'key', card: 'card_pink', goal: 'Sneak around, steal every treasure — and never let an officer see you do it!' },
   police: { name: 'Police', icon: 'armor', card: 'card_blue', goal: 'Find the thief among the villagers. Shoot only when you’re sure — an innocent villager means you’re out!' },
@@ -197,7 +198,7 @@ export function Hud() {
         </div>
 
         <div className="hud-right">
-          <div className="minimap-wrap"><span className="tag pop-text">MAP</span><Minimap /></div>
+          {SHOW_MINIMAP && <div className="minimap-wrap"><span className="tag pop-text">MAP</span><Minimap /></div>}
           <div className="counts">
             {hud.mode === 'killer' ? <span className="chip t"><i />{hud.alive} still in</span> : <><span className="chip t"><i />{hud.thievesFree} {hud.mode === 'sanity' ? 'ghosts' : 'free'}</span><span className="chip p"><i />{hud.policeLeft} {hud.mode === 'sanity' ? 'citizen' : 'on duty'}</span></>}
           </div>
