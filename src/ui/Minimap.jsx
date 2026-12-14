@@ -61,6 +61,18 @@ export function Minimap() {
       }
       // theft alerts (police only)
       if (h.kind === 'police') {
+        const ls = sim.lastSteal                                  // where the last theft happened (a rough area): stays on the map until the next one
+        if (ls && !sim.alerts.some((al) => al.x === ls.x && al.z === ls.z)) {
+          ctx.strokeStyle = 'rgba(255,60,100,0.75)'; ctx.lineWidth = 0.6; ctx.setLineDash([1.6, 1.2])
+          ctx.beginPath(); ctx.arc(ls.x, ls.z, 10, 0, 7); ctx.stroke(); ctx.setLineDash([])
+          ctx.fillStyle = 'rgba(255,60,100,0.10)'; ctx.fill()
+        }
+        if (ls) {
+          const pulse = 1 + 0.25 * Math.sin(sim.time * 5)
+          ctx.fillStyle = '#ff3355'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 0.5
+          ctx.beginPath(); ctx.arc(ls.x, ls.z, 1.9 * pulse, 0, 7); ctx.fill(); ctx.stroke()
+          ctx.fillStyle = '#fff'; ctx.font = 'bold 3px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('!', ls.x, ls.z + 0.15)
+        }
         for (const al of sim.alerts) {
           ctx.strokeStyle = `rgba(255,60,100,${0.5 + 0.4 * Math.sin(sim.time * 4)})`; ctx.lineWidth = 0.9
           ctx.beginPath(); ctx.arc(al.x, al.z, al.r, 0, 7); ctx.stroke()

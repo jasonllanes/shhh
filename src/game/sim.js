@@ -175,6 +175,7 @@ export class Sim {
     this.loot = []
     this.hides = []
     this.alerts = []
+    this.lastSteal = null
     this.human = null
     this.status = demo ? 'demo' : 'intro'
     this.introT = 6.6                                        // a few quiet seconds (nobody moves) before the 3-2-1
@@ -1701,6 +1702,7 @@ export class Sim {
     else if (mine) this.toast(`${a.name} swiped the ${l.spot.name}!`, 'good', lootIcons[l.spot.kind])
     if (alert) {
       const al = { x: alert.x, z: alert.z, t: 14, max: 14, zone: l.spot.zone, r: 10 }
+      this.lastSteal = { x: alert.x, z: alert.z, zone: l.spot.zone, at: this.time }             // the police map keeps showing where the last theft happened
       this.alerts.push(al)
       const mesh2 = mesh(new THREE.TorusGeometry(al.r, 0.14, 6, 40), '#ff5a7a', { rx: Math.PI / 2, y: 0.25, mat: { emissive: '#ff2d55', emissiveIntensity: 0.9, transparent: true, opacity: 0.8 }, cast: false, receive: false })
       mesh2.position.x = al.x; mesh2.position.z = al.z
